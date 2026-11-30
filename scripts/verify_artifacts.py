@@ -17,10 +17,11 @@ for loader in ("fabric", "neoforge"):
         assert "radio/spacia/codecs/OpusCodec.class" in jar.namelist()
         assert "radio/spacia/integration/RadioStreamServer.class" in jar.namelist()
         for required in ("radio/spacia/radio/RadioContent.class", "radio/spacia/station/StationCatalog.class", "radio/spacia/client/audio/PcmTimeline.class",
-                         "radio/spacia/server/ingest/AudioTranscoder.class", "radio/spacia/protocol/StationRetry.class"):
+                         "radio/spacia/server/ingest/AudioTranscoder.class", "radio/spacia/protocol/StationRetry.class",
+                         "radio/spacia/radio/SpeakerChannel.class", "radio/spacia/radio/WallSpeakerBlock.class", "radio/spacia/protocol/RadioChannelConfigure.class"):
             assert required in jar.namelist(), f"Missing gameplay code {required}"
         assert not any(name.startswith("radio/spacia/") and any(test in name for test in ("GameTest", "SpeakerPressureCheck", "DedicatedClientProbe", "dedicatedtest/")) for name in jar.namelist())
-        for block in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker", "speaker_stand"):
+        for block in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker", "wall_speaker", "speaker_stand"):
             assert f"assets/spatial_radio/items/{block}.json" in jar.namelist()
             assert f"data/spatial_radio/recipe/{block}.json" in jar.namelist()
         assert not any("QuicAudioServer" in n or "tone.mp3" in n for n in jar.namelist())

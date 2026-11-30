@@ -27,7 +27,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public final class RadioBlock extends BaseEntityBlock {
+public class RadioBlock extends BaseEntityBlock {
     private static final Map<RadioKind, VoxelShape[]> SHAPES = Map.of(
             RadioKind.RADIO, rotations(Shapes.or(Block.box(2, 0, 3, 14, 10, 13),
                     Block.box(5, 10, 6, 11, 13, 10), Block.box(12, 10, 9, 13, 16, 10))),
@@ -71,7 +71,7 @@ public final class RadioBlock extends BaseEntityBlock {
     }
 
     /** Intermediate collision boxes conservatively enclose each angled cabinet part. */
-    private static VoxelShape[] rotations(VoxelShape north) {
+    static VoxelShape[] rotations(VoxelShape north) {
         var result = new VoxelShape[16];
         var cardinals = Shapes.rotateHorizontal(north);
         result[0] = cardinals.get(Direction.NORTH);

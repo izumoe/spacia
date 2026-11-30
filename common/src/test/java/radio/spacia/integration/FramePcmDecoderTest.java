@@ -5,29 +5,105 @@ import java.nio.ByteOrder;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import radio.spacia.client.audio.PcmBuffer;
+import radio.spacia.client.audio.PcmTimeline;
+import radio.spacia.client.audio.PcmInput;
 import radio.spacia.codecs.OpusCodec;
 import radio.spacia.media.OpusFrame;
+import radio.spacia.radio.SpeakerChannel;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FramePcmDecoderTest {
     @Test
     void sharedStationOutputReceivesMediaPositionsAndPublicationResets() {
-        var times = new java.util.ArrayList<Long>();
-        var samples = new java.util.ArrayList<short[]>();
-        var resets = new java.util.concurrent.atomic.AtomicInteger();
-        try (var encoder = new OpusCodec.Encoder(2, 96000);
-             var decoder = new FramePcmDecoder((decoded, sampleTime) -> { times.add(sampleTime); samples.add(decoded); }, resets::incrementAndGet)) {
+        try (var timeline = new PcmTimeline(9600); var encoder = new OpusCodec.Encoder(2, 96000);
+             var decoder = new FramePcmDecoder(timeline)) {
             byte[] data = encoder.encode(new short[1920]);
             UUID first = UUID.randomUUID(), next = UUID.randomUUID();
             assertTrue(decoder.accept(new OpusFrame(first, 5, 4800, 2, data)));
+            assertEquals(960, timeline.bufferedSamples());
             assertFalse(decoder.accept(new OpusFrame(first, 5, 4800, 2, data)));
+            assertEquals(960, timeline.bufferedSamples());
             assertTrue(decoder.accept(new OpusFrame(first, 8, 7680, 2, data)));
-            assertTrue(decoder.accept(new OpusFrame(next, 0, 0, 2, data)));
-            assertFalse(decoder.accept(new OpusFrame(first, 9, 8640, 2, data)));
-            assertEquals(java.util.List.of(4800L, 7680L, 0L), times);
-            assertEquals(2, resets.get());
-            assertTrue(samples.stream().allMatch(pcm -> pcm.length == 960));
+            assertEquals(3840, timeline.bufferedSamples(), "missing media frames retain their timestamp positions");
+            assertTrue(timeline.start(3840));
+            try (var old = timeline.openReader(SpeakerChannel.RIGHT)) {
+                long generation = timeline.generation();
+                assertTrue(decoder.accept(new OpusFrame(next, 0, 0, 2, data)));
+                assertTrue(old.isClosed());
+                assertTrue(timeline.generation() > generation);
+                assertFalse(decoder.accept(new OpusFrame(first, 9, 8640, 2, data)));
+                assertEquals(960, timeline.bufferedSamples());
+            }
         }
+    }
+
+    @Test
+    void realOpusStereoPreservesDifferentTonesForLeftAndRightSpeakers() {
+        try (var timeline = new PcmTimeline(48000); var encoder = new OpusCodec.Encoder(2, 96000);
+             var decoder = new FramePcmDecoder(timeline)) {
+            UUID epoch = UUID.randomUUID();
+            short[] pcm = new short[1920];
+            for (int frame = 0; frame < 30; frame++) {
+                for (int i = 0; i < 960; i++) {
+                    int position = frame * 960 + i;
+                    pcm[2 * i] = (short)(10000 * Math.sin(2 * Math.PI * 440 * position / 48000));
+                    pcm[2 * i + 1] = (short)(10000 * Math.sin(2 * Math.PI * 880 * position / 48000));
+                }
+                assertTrue(decoder.accept(new OpusFrame(epoch, frame, frame * 960L, 2, encoder.encode(pcm))));
+            }
+            assertEquals(28800, timeline.bufferedSamples());
+            assertTrue(timeline.start(19200));
+            timeline.setPaused(true);
+            try (var left = timeline.openReader(SpeakerChannel.LEFT); var right = timeline.openReader(SpeakerChannel.RIGHT);
+                 var mono = timeline.openReader(SpeakerChannel.MONO)) {
+                short[] leftSamples = read(left), rightSamples = read(right), mixed = read(mono);
+                assertEquals(440, frequency(leftSamples), 10);
+                assertEquals(880, frequency(rightSamples), 10);
+                for (int i = 0; i < mixed.length; i++) assertEquals((short)((leftSamples[i] + rightSamples[i]) / 2), mixed[i]);
+            }
+        }
+    }
+
+    @Test
+    void realOpusMonoHasTheSameFullLevelSignalForEverySpeakerRole() {
+        try (var timeline = new PcmTimeline(48000); var encoder = new OpusCodec.Encoder(1, 96000);
+             var decoder = new FramePcmDecoder(timeline)) {
+            UUID epoch = UUID.randomUUID();
+            short[] pcm = new short[960];
+            for (int frame = 0; frame < 30; frame++) {
+                for (int i = 0; i < pcm.length; i++) pcm[i] = (short)(10000 * Math.sin(2 * Math.PI * 440 * (frame * 960 + i) / 48000));
+                assertTrue(decoder.accept(new OpusFrame(epoch, frame, frame * 960L, 1, encoder.encode(pcm))));
+            }
+            assertTrue(timeline.start(19200));
+            timeline.setPaused(true);
+            try (var mono = timeline.openReader(SpeakerChannel.MONO)) {
+                short[] expected = read(mono);
+                assertEquals(440, frequency(expected), 10);
+                for (var channel : new SpeakerChannel[]{SpeakerChannel.LEFT, SpeakerChannel.RIGHT}) {
+                    try (var reader = timeline.openReader(channel)) { assertArrayEquals(expected, read(reader)); }
+                }
+            }
+        }
+    }
+
+    private static short[] read(PcmInput input) {
+        var output = ByteBuffer.allocate(9600 * 2).order(ByteOrder.nativeOrder());
+        input.read(output); output.flip();
+        short[] samples = new short[9600];
+        output.asShortBuffer().get(samples);
+        return samples;
+    }
+
+    private static double frequency(short[] samples) {
+        int crossings = 0;
+        long energy = 0;
+        short previous = 0;
+        for (short sample : samples) {
+            if (previous <= 0 && sample > 0) crossings++;
+            previous = sample; energy += (long)sample * sample;
+        }
+        assertTrue(energy / samples.length > 1_000_000, "selected channel must contain real decoded audio");
+        return crossings * 48000.0 / samples.length;
     }
 
     @Test

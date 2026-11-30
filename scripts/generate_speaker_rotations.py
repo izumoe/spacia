@@ -1,4 +1,4 @@
-"""Generate head-style rotations from the four unrotated speaker models."""
+"""Generate head-style rotations from the unrotated speaker models."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -23,7 +23,7 @@ def write_model(path, parent, elements):
     path.write_text("\n".join([*lines, "  ]", "}"]) + "\n")
 
 
-for name in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker"):
+for name in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker", "wall_speaker"):
     base = json.loads((models / f"{name}.json").read_text())
     on_textures = json.loads((models / f"{name}_on.json").read_text())["textures"]
     for suffix, angle in angles.values():
@@ -38,7 +38,13 @@ for name in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_s
             "parent": f"spatial_radio:block/{rotated}", "textures": on_textures
         }, indent=2) + "\n")
 
-    lines = ["{", '  "variants": {']
+    wall = name == "wall_speaker"
+    lines = ["{", '  "multipart": [' if wall else '  "variants": {']
+    if wall:
+        for facing, angle in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
+            lines.append("    " + json.dumps({"when": {"facing": facing}, "apply": {
+                "model": "spatial_radio:block/wall_speaker_bracket", "y": angle
+            }}) + ",")
     for rotation in range(16):
         remainder = rotation % 4
         quadrant = (rotation // 4 + (1 if remainder == 3 else 0)) % 4
@@ -47,6 +53,10 @@ for name in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_s
             variant = {"model": f"spatial_radio:block/{model}" + ("_on" if lit else "")}
             if quadrant:
                 variant["y"] = quadrant * 90
-            key = f"lit={str(lit).lower()},rotation={rotation}"
-            lines.append("    " + json.dumps(key) + ": " + json.dumps(variant) + ("," if rotation < 15 or not lit else ""))
-    (assets / "blockstates" / f"{name}.json").write_text("\n".join([*lines, "  }", "}"]) + "\n")
+            if wall:
+                entry = json.dumps({"when": {"lit": str(lit).lower(), "rotation": str(rotation)}, "apply": variant})
+            else:
+                key = f"lit={str(lit).lower()},rotation={rotation}"
+                entry = json.dumps(key) + ": " + json.dumps(variant)
+            lines.append("    " + entry + ("," if rotation < 15 or not lit else ""))
+    (assets / "blockstates" / f"{name}.json").write_text("\n".join([*lines, "  ]" if wall else "  }", "}"]) + "\n")

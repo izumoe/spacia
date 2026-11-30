@@ -4,7 +4,8 @@ public enum RadioKind {
     RADIO(true, 0.6),
     MULTIROOM(false, 0.4),
     BOOKSHELF(true, 0.5),
-    FLOORSTANDING(true, 0.65);
+    FLOORSTANDING(true, 0.65),
+    WALL(true, 0.5);
 
     private final boolean directional;
     private final double sourceHeight;

@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import radio.spacia.integration.RadioStreamServer;
 import radio.spacia.protocol.RadioConfigure;
+import radio.spacia.protocol.RadioChannelConfigure;
 import radio.spacia.protocol.RadioError;
 import radio.spacia.protocol.RadioGain;
 import radio.spacia.protocol.RadioPanel;
@@ -122,6 +123,13 @@ public final class RadioGameplay {
         panel(player, radio, false);
     }
 
+    public static void channel(ServerPlayer player, RadioChannelConfigure request) {
+        var radio = editable(player, request.pos(), request.radio());
+        if (radio == null) return;
+        radio.channel(player.getUUID(), request.channel());
+        panel(player, radio, false);
+    }
+
     public static void link(ServerPlayer player, RadioLink request) {
         var radio = editable(player, request.pos(), request.radio());
         if (radio == null) return;
@@ -200,7 +208,7 @@ public final class RadioGameplay {
         }).toList();
         sender.accept(player, new RadioPanel(radio.getBlockPos(), radio.id(), radio.station(), radio.enabled(), radio.volume(),
                 radio.canEdit(player.getUUID()), open, stations, radio.group(), SpeakerGroups.get(player.level().getServer())
-                .ownedBy(player.getUUID()).stream().map(group -> new RadioPanel.GroupInfo(group.id(), group.name())).toList()));
+                .ownedBy(player.getUUID()).stream().map(group -> new RadioPanel.GroupInfo(group.id(), group.name())).toList(), radio.channel()));
     }
 
     private static void message(ServerPlayer player, UUID radio, String key) {
@@ -263,7 +271,7 @@ public final class RadioGameplay {
             var radio = radios.get(emitter.radio());
             int direction = ((RadioBlock)radio.getBlockState().getBlock()).kind().directional()
                     ? radio.getBlockState().getValue(BlockStateProperties.ROTATION_16) : -1;
-            targets.put(key, new Target(server.getPlayerList().getPlayer(key.player()), emitter, station, direction));
+            targets.put(key, new Target(server.getPlayerList().getPlayer(key.player()), emitter, station, direction, radio.channel()));
         });
         plan = Plan.of(targets);
         retryAt.keySet().removeIf(key -> !plan.stations().containsKey(key));
@@ -403,7 +411,7 @@ public final class RadioGameplay {
                     var current = plan.voices().get(key);
                     if (!closed && sameVoice(target, current) && server.getPlayerList().getPlayer(key.player()) == target.player()) {
                         var emitter = current.emitter();
-                        sender.accept(target.player(), new RadioVoice(key.radio(), current.station().id(), emitter.x(), emitter.y(), emitter.z(), emitter.volume(), current.direction()));
+                        sender.accept(target.player(), new RadioVoice(key.radio(), current.station().id(), emitter.x(), emitter.y(), emitter.z(), emitter.volume(), current.direction(), current.channel()));
                     }
                 });
             } else if (voice.emitter().volume() != target.emitter().volume()) {
@@ -471,10 +479,10 @@ public final class RadioGameplay {
                 && first.station().id().equals(second.station().id()) && first.station().url().equals(second.station().url())
                 && first.emitter().dimension().equals(second.emitter().dimension())
                 && first.emitter().x() == second.emitter().x() && first.emitter().y() == second.emitter().y() && first.emitter().z() == second.emitter().z()
-                && first.direction() == second.direction();
+                && first.direction() == second.direction() && first.channel() == second.channel();
     }
 
-    private record Target(ServerPlayer player, RadioListeners.Emitter emitter, Station station, int direction) {}
+    private record Target(ServerPlayer player, RadioListeners.Emitter emitter, Station station, int direction, SpeakerChannel channel) {}
     private record SubscriptionKey(UUID player, UUID station) {}
     private record Demand(ServerPlayer player, Station station, Identifier dimension) {}
     private record Plan(Map<RadioListeners.Key, Target> voices, Map<SubscriptionKey, Demand> stations) {

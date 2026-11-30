@@ -29,17 +29,20 @@ public final class SpatialRadioFabric implements ModInitializer {
         Registry.register(BuiltInRegistries.BLOCK, RadioContent.MULTIROOM_ID, RadioContent.MULTIROOM);
         Registry.register(BuiltInRegistries.BLOCK, RadioContent.BOOKSHELF_ID, RadioContent.BOOKSHELF);
         Registry.register(BuiltInRegistries.BLOCK, RadioContent.FLOORSTANDING_ID, RadioContent.FLOORSTANDING);
+        Registry.register(BuiltInRegistries.BLOCK, RadioContent.WALL_ID, RadioContent.WALL);
         Registry.register(BuiltInRegistries.BLOCK, RadioContent.STAND_ID, RadioContent.STAND);
         Registry.register(BuiltInRegistries.ITEM, RadioContent.ID, RadioContent.RADIO_ITEM);
         Registry.register(BuiltInRegistries.ITEM, RadioContent.MULTIROOM_ID, RadioContent.MULTIROOM_ITEM);
         Registry.register(BuiltInRegistries.ITEM, RadioContent.BOOKSHELF_ID, RadioContent.BOOKSHELF_ITEM);
         Registry.register(BuiltInRegistries.ITEM, RadioContent.FLOORSTANDING_ID, RadioContent.FLOORSTANDING_ITEM);
+        Registry.register(BuiltInRegistries.ITEM, RadioContent.WALL_ID, RadioContent.WALL_ITEM);
         Registry.register(BuiltInRegistries.ITEM, RadioContent.STAND_ID, RadioContent.STAND_ITEM);
         Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, RadioContent.ID, RadioContent.RADIO_ENTITY);
         CreativeModeTabEvents.modifyOutputEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("functional_blocks")))
                 .register(entries -> {
                     entries.accept(RadioContent.RADIO_ITEM); entries.accept(RadioContent.MULTIROOM_ITEM);
                     entries.accept(RadioContent.BOOKSHELF_ITEM); entries.accept(RadioContent.FLOORSTANDING_ITEM); entries.accept(RadioContent.STAND_ITEM);
+                    entries.accept(RadioContent.WALL_ITEM);
                 });
         RadioGameplay.initialize(SpatialRadioFabric::send);
         PayloadTypeRegistry.clientboundPlay().register(RadioBootstrap.TYPE, RadioBootstrap.CODEC);
@@ -52,6 +55,7 @@ public final class SpatialRadioFabric implements ModInitializer {
         PayloadTypeRegistry.clientboundPlay().register(StationPlayback.TYPE, StationPlayback.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(StationSilence.TYPE, StationSilence.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RadioConfigure.TYPE, RadioConfigure.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(RadioChannelConfigure.TYPE, RadioChannelConfigure.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(StationSave.TYPE, StationSave.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(StationDelete.TYPE, StationDelete.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RadioLink.TYPE, RadioLink.CODEC);
@@ -60,6 +64,8 @@ public final class SpatialRadioFabric implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(StationRetry.TYPE, StationRetry.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(RadioConfigure.TYPE, (payload, context) ->
                 context.server().execute(() -> RadioGameplay.configure(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(RadioChannelConfigure.TYPE, (payload, context) ->
+                context.server().execute(() -> RadioGameplay.channel(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(StationSave.TYPE, (payload, context) ->
                 context.server().execute(() -> RadioGameplay.save(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(StationDelete.TYPE, (payload, context) ->

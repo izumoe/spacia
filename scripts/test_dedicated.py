@@ -51,7 +51,7 @@ class Client:
         self.name = f"RadioTest{index}"
         self.directory = run / self.name
         self.directory.mkdir()
-        (self.directory / "options.txt").write_text("onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:5\nmaxFps:30\n")
+        (self.directory / "options.txt").write_text("onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:5\nmaxFps:30\nenableVsync:false\n")
         mods = self.directory / "mods"
         mods.mkdir()
         for artifact in (launch["mod"], launch["probe"], launch["fabricApi"]):
@@ -153,19 +153,23 @@ def main():
         wait_for("arena chunks loaded on both clients", lambda: all(client.read().get("arenaLoaded") for client in clients), processes)
         console("fill -4 100 -4 10 108 10 minecraft:air")
         console("fill -4 100 -4 10 100 10 minecraft:stone")
-        for z in (0, 2, 4):
-            console(f"setblock 2 101 {z} spatial_radio:multiroom_speaker")
+        console("setblock 2 101 0 spatial_radio:bookshelf_speaker[rotation=4]")
+        console("setblock 1 101 2 minecraft:stone")
+        console("setblock 2 101 2 spatial_radio:wall_speaker[facing=east,rotation=4]")
+        console("setblock 2 101 4 spatial_radio:multiroom_speaker")
         console("gamemode creative @a")
         time.sleep(2)
         first.command("open", processes, pos=[2, 101, 0])
         panel = first.command("station", processes, name="Dedicated test", url=args.stream_url, public=False)["panel"]
         station = next(row["id"] for row in panel["stations"] if row["name"] == "Dedicated test")
         first.command("configure", processes, station=station, enabled=True, volume=100)
+        left = first.command("channel", processes, channel="LEFT")["panel"]["radio"]
         group = first.command("group", processes, name="Linked test")["panel"]["group"]
         first.command("close", processes)
         first.command("open", processes, pos=[2, 101, 2])
         first.command("link", processes, group=group)
         first.command("configure", processes, station=station, enabled=True, volume=50)
+        right = first.command("channel", processes, channel="RIGHT")["panel"]["radio"]
         first.command("close", processes)
         panel = second.command("open", processes, pos=[2, 101, 4])["panel"]
         assert not any(row["id"] == station for row in panel["stations"]), "Private station leaked into another player's picker"
@@ -176,17 +180,35 @@ def main():
         marker(f"Minecraft TCP and radio UDP share port {port}")
         marker("private station audible to both players, hidden from other player's picker; two shared speakers play real PCM")
 
+        def channels_match(right_channel):
+            return all(client.read().get("voiceChannels") == {left: "LEFT", right: right_channel} for client in clients)
+
+        wait_for("left/right roles delivered to both listeners", lambda: channels_match("RIGHT"), processes)
+        connections = [client.read()["mediaConnections"] for client in clients]
+        starts = [client.read()["soundStarts"] for client in clients]
+        first.command("open", processes, pos=[2, 101, 2])
+        first.command("channel", processes, channel="MONO")
+        wait_for("only wall speaker changes to mono", lambda: channels_match("MONO") and both_audio(2, baseline), processes)
+        assert all(client.read()["soundStarts"] == count + 1 for client, count in zip(clients, starts)), "Changing one channel restarted other speakers"
+        first.command("channel", processes, channel="RIGHT")
+        first.command("close", processes)
+        wait_for("stereo pair restored", lambda: channels_match("RIGHT") and both_audio(2, baseline), processes)
+        assert [client.read()["mediaConnections"] for client in clients] == connections, "Channel selection opened another station connection"
+        marker("bookshelf/wall stereo pair shares one connection; changing a channel only restarts its own speaker")
+
         first.command("open", processes, pos=[2, 101, 0])
         first.command("configure", processes, station=station, enabled=False, volume=100)
         first.command("close", processes)
         wait_for("shared power off", lambda: all(client.read().get("activeVoices") == 0 and client.read().get("musicGain") == 1 for client in clients), processes)
         first.command("open", processes, pos=[2, 101, 2])
         assert first.read()["panel"]["volume"] == 50, "Linking or shared power overwrote individual volume"
+        assert first.read()["panel"]["channel"] == "RIGHT", "Shared power overwrote individual channel"
         first.command("configure", processes, station=station, enabled=True, volume=50)
         first.command("close", processes)
         baseline = [client.read().get("nonsilentReads", 0) for client in clients]
         wait_for("shared power on", lambda: both_audio(2, baseline), processes)
-        marker("group power controls both speakers and preserves individual volume")
+        assert channels_match("RIGHT"), "Shared power overwrote stereo roles"
+        marker("group power controls both speakers and preserves individual volume and channel")
 
         first.command("open", processes, pos=[2, 101, 0])
         first.command("station", processes, station=station, name="Dedicated test", url=args.stream_url, public=True)
@@ -216,6 +238,11 @@ def main():
         baseline = [client.read().get("nonsilentReads", 0) for client in clients]
         wait_for("rejoined listener gets fresh playback", lambda: both_audio(3, baseline), processes)
         marker("player disconnect releases audio and rejoining restores all speakers while other listener continues")
+        console("setblock 1 101 2 minecraft:air")
+        baseline = [client.read().get("nonsilentReads", 0) for client in clients]
+        wait_for("unsupported wall speaker drops and releases its voice", lambda: both_audio(2, baseline)
+                 and all(right not in client.read().get("voiceChannels", {}) for client in clients), processes)
+        marker("removing wall support releases only the wall speaker on both clients")
         result = {"loader": args.loader, "stream": args.stream_url, "gamePort": port, "clients": [client.read() for client in clients]}
         (run / "passed.json").write_text(json.dumps(result, indent=2))
         print(f"Dedicated playback test passed: {run / 'passed.json'}", flush=True)

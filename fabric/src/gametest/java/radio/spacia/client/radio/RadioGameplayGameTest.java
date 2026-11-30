@@ -14,12 +14,14 @@ import net.minecraft.core.BlockPos;
 import radio.spacia.client.audio.SpatialAudio;
 import radio.spacia.client.audio.PcmSound;
 import radio.spacia.protocol.RadioConfigure;
+import radio.spacia.protocol.RadioChannelConfigure;
 import radio.spacia.protocol.RadioLink;
 import radio.spacia.protocol.GroupSave;
 import radio.spacia.protocol.GroupDelete;
 import radio.spacia.radio.RadioBlockEntity;
 import radio.spacia.radio.RadioContent;
 import radio.spacia.radio.RadioGameplay;
+import radio.spacia.radio.SpeakerChannel;
 import radio.spacia.station.StationCatalog;
 import radio.spacia.station.SpeakerGroups;
 
@@ -58,6 +60,19 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
                 return radio.station() != null && !radio.enabled();
             });
             station = server.computeOnServer(game -> ((RadioBlockEntity)game.overworld().getBlockEntity(POS)).station());
+            context.clickScreenButton("Mono");
+            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.LEFT);
+            context.clickScreenButton("Left");
+            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.RIGHT);
+            context.clickScreenButton("Right");
+            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.MONO);
+            context.clickScreenButton("Mono");
+            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.LEFT);
+            server.runOnServer(game -> {
+                var radio = (RadioBlockEntity)game.overworld().getBlockEntity(POS);
+                if (radio.channel() != SpeakerChannel.LEFT) throw new AssertionError("Channel control did not reach the server");
+            });
+            context.takeScreenshot("speaker-left-channel");
             context.clickScreenButton("Link speakers");
             context.waitForScreen(RadioGroupScreen.class);
             context.clickScreenButton("New group");
@@ -71,12 +86,24 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
                 game.overworld().setBlock(POS.offset(0, 0, 2), RadioContent.MULTIROOM.defaultBlockState(), 3);
                 var second = (RadioBlockEntity)game.overworld().getBlockEntity(POS.offset(0, 0, 2));
                 second.claim(player.getUUID());
+                RadioGameplay.channel(player, new RadioChannelConfigure(second.getBlockPos(), second.id(), SpeakerChannel.RIGHT));
                 RadioGameplay.link(player, new RadioLink(second.getBlockPos(), second.id(), group));
                 var first = (RadioBlockEntity)game.overworld().getBlockEntity(POS);
                 RadioGameplay.configure(player, new RadioConfigure(POS, first.id(), station, true, 45));
                 if (!second.enabled() || !station.equals(second.station()) || second.volume() != 100) throw new AssertionError("Group did not share station/power with separate volume");
                 RadioGameplay.configure(player, new RadioConfigure(second.getBlockPos(), second.id(), station, false, 70));
                 if (first.enabled() || first.volume() != 45 || second.volume() != 70) throw new AssertionError("Group power or local volume was not respected");
+                if (first.channel() != SpeakerChannel.LEFT || second.channel() != SpeakerChannel.RIGHT) throw new AssertionError("Linked controls overwrote local channels");
+                RadioGameplay.channel(player, new RadioChannelConfigure(POS, first.id(), SpeakerChannel.MONO));
+                if (second.channel() != SpeakerChannel.RIGHT || first.enabled() || second.enabled()
+                        || first.volume() != 45 || second.volume() != 70 || !station.equals(first.station()) || !station.equals(second.station())) {
+                    throw new AssertionError("A channel change altered shared playback or another speaker");
+                }
+                RadioGameplay.channel(player, new RadioChannelConfigure(POS, first.id(), SpeakerChannel.LEFT));
+                RadioGameplay.channel(player, new RadioChannelConfigure(POS, UUID.randomUUID(), SpeakerChannel.RIGHT));
+                if (first.channel() != SpeakerChannel.LEFT) throw new AssertionError("A stale radio identity changed its channel");
+                RadioGameplay.channel(player, new RadioChannelConfigure(POS.above(), first.id(), SpeakerChannel.RIGHT));
+                if (first.channel() != SpeakerChannel.LEFT) throw new AssertionError("A request for a missing radio changed its channel");
                 var shared = SpeakerGroups.get(game).find(player.getUUID(), group).orElseThrow();
                 if (shared.enabled() || !station.equals(shared.station())) throw new AssertionError("Group settings were not authoritative");
             });
@@ -87,6 +114,20 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
                 if (!radio.canEdit(player.getUUID())) throw new AssertionError("Interacting did not claim the radio");
                 if (catalog.findSelectable(UUID.randomUUID(), station).isPresent()) throw new AssertionError("New station was public");
                 UUID outsider = UUID.randomUUID();
+                var foreignPos = POS.offset(1, 0, 0);
+                game.overworld().setBlock(foreignPos, RadioContent.BOOKSHELF.defaultBlockState(), 3);
+                var foreignRadio = (RadioBlockEntity)game.overworld().getBlockEntity(foreignPos);
+                foreignRadio.claim(outsider);
+                RadioGameplay.channel(player, new RadioChannelConfigure(foreignPos, foreignRadio.id(), SpeakerChannel.RIGHT));
+                if (foreignRadio.channel() != SpeakerChannel.MONO) throw new AssertionError("Another owner's channel could be changed");
+                foreignRadio.channel(outsider, SpeakerChannel.LEFT);
+                var distantPos = POS.offset(20, 0, 0);
+                game.overworld().getChunkAt(distantPos);
+                game.overworld().setBlock(distantPos, RadioContent.BOOKSHELF.defaultBlockState(), 3);
+                var distant = (RadioBlockEntity)game.overworld().getBlockEntity(distantPos);
+                distant.claim(player.getUUID());
+                RadioGameplay.channel(player, new RadioChannelConfigure(distantPos, distant.id(), SpeakerChannel.RIGHT));
+                if (distant.channel() != SpeakerChannel.MONO) throw new AssertionError("A distant speaker could be configured");
                 var hidden = catalog.create(outsider, "Hidden", "https://example.com/hidden", false);
                 RadioGameplay.configure(player, new RadioConfigure(POS, radio.id(), hidden.id(), false, 10));
                 if (!station.equals(radio.station()) || radio.volume() != 45) throw new AssertionError("Forged private selection changed the radio");
@@ -102,6 +143,22 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
                 if (catalog.findSelectable(outsider, station).isEmpty()) throw new AssertionError("Public station was hidden");
                 RadioGameplay.configure(player, new RadioConfigure(POS, radio.id(), station, false, 100));
                 game.getDataStorage().saveAndJoin();
+            });
+            server.runCommand("data remove block 3 101 0 channel");
+            server.runOnServer(game -> {
+                var radio = (RadioBlockEntity)game.overworld().getBlockEntity(POS.offset(1, 0, 0));
+                if (radio.channel() != SpeakerChannel.MONO) {
+                    throw new AssertionError("A legacy speaker did not default to mono");
+                }
+                radio.channel(radio.owner(), SpeakerChannel.LEFT);
+            });
+            server.runCommand("data merge block 3 101 0 {channel:99}");
+            server.runOnServer(game -> {
+                if (((RadioBlockEntity)game.overworld().getBlockEntity(POS.offset(1, 0, 0))).channel() != SpeakerChannel.MONO) {
+                    throw new AssertionError("An invalid saved channel did not default to mono");
+                }
+                game.overworld().setBlock(POS.offset(1, 0, 0), Blocks.AIR.defaultBlockState(), 3);
+                game.overworld().setBlock(POS.offset(20, 0, 0), Blocks.AIR.defaultBlockState(), 3);
             });
             context.waitTicks(3);
             context.takeScreenshot("radio-station-picker");
@@ -192,6 +249,7 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
                     }
                     var second = (RadioBlockEntity)game.overworld().getBlockEntity(POS.offset(0, 0, 2));
                     if (!group.equals(radio.group()) || !group.equals(second.group()) || second.volume() != 70) throw new AssertionError("Group membership or separate volume was not saved");
+                    if (radio.channel() != SpeakerChannel.LEFT || second.channel() != SpeakerChannel.RIGHT) throw new AssertionError("Speaker channels were not saved");
                 }
             });
         }

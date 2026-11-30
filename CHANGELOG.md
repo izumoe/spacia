@@ -1,5 +1,14 @@
 # Development changelog
 
+## Stereo pairs and wall speakers
+
+- Add Mono, Left and Right controls per speaker. Linked speakers retain their own channel and volume.
+- Preserve stereo through the shared station decoder and playback clock; mono sources play at full level on either channel.
+- Add a directional wall speaker with 16 aiming angles, solid wall support and a bookshelf-speaker-plus-iron recipe.
+- Verify distinct left/right audio through AAC, Opus, moq and native sound channels; cover mounting, crafting, persistence and permissions in the game tests.
+- Verify paired bookshelf/wall playback, channel changes, group power, reconnects and support removal with two clients on packaged Fabric and NeoForge servers.
+- Disable vsync in isolated dedicated test profiles to avoid SDL's macOS display-link wait during startup.
+
 ## Shared server port
 
 - Default dedicated-server audio to the configured Minecraft port number over UDP, alongside TCP gameplay. Keep the explicit audio-port override.
@@ -8,6 +17,7 @@
 
 ## GitHub CI
 
+- Skip Markdown-only pushes so copy edits do not rebuild jars or cancel an active artifact build.
 - Upload installable Fabric and NeoForge jars as separate seven-day downloads after successful Linux checks.
 - Build both loaders, run tests and verify packaged native loading on Linux x64, Windows x64 and macOS arm64.
 - Run client game tests under Xvfb on Linux and retain test reports, screenshots and logs.

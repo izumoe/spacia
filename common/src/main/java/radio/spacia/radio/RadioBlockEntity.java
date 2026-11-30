@@ -19,6 +19,7 @@ public final class RadioBlockEntity extends BlockEntity {
     private UUID group;
     private boolean enabled;
     private int volume = 100;
+    private SpeakerChannel channel = SpeakerChannel.MONO;
 
     public RadioBlockEntity(BlockPos pos, BlockState state) { super(RadioContent.RADIO_ENTITY, pos, state); }
 
@@ -29,6 +30,7 @@ public final class RadioBlockEntity extends BlockEntity {
     public UUID group() { return group; }
     public boolean enabled() { return enabled; }
     public int volume() { return volume; }
+    public SpeakerChannel channel() { return channel; }
     public boolean canEdit(UUID player) { return owner != null && owner.equals(player); }
 
     public void claim(UUID player) {
@@ -58,6 +60,12 @@ public final class RadioBlockEntity extends BlockEntity {
         this.group = group; setChanged();
     }
 
+    public void channel(UUID player, SpeakerChannel channel) {
+        if (!canEdit(player)) throw new SecurityException("Radio belongs to another player");
+        this.channel = Objects.requireNonNull(channel);
+        setChanged();
+    }
+
     private void changed() {
         setChanged();
         if (level instanceof ServerLevel && getBlockState().getValue(BlockStateProperties.LIT) != enabled) {
@@ -76,6 +84,8 @@ public final class RadioBlockEntity extends BlockEntity {
         group = input.read("group", UUIDUtil.CODEC).orElse(null);
         int savedVolume = input.getIntOr("volume", 100);
         volume = savedVolume >= 0 && savedVolume <= 100 ? savedVolume : 100;
+        try { channel = SpeakerChannel.fromId(input.getIntOr("channel", 0)); }
+        catch (IllegalArgumentException invalidChannel) { channel = SpeakerChannel.MONO; }
         enabled = owner != null && station != null && input.getBooleanOr("enabled", false);
         if (registered) RadioGameplay.add(this);
     }
@@ -89,6 +99,7 @@ public final class RadioBlockEntity extends BlockEntity {
         output.storeNullable("group", UUIDUtil.CODEC, group);
         output.putBoolean("enabled", enabled);
         output.putInt("volume", volume);
+        output.putInt("channel", channel.id());
     }
 
     @Override

@@ -24,6 +24,7 @@ import radio.spacia.media.OpusFrame;
 import radio.spacia.protocol.RadioBootstrap;
 import radio.spacia.protocol.RadioGain;
 import radio.spacia.protocol.RadioVoice;
+import radio.spacia.radio.SpeakerChannel;
 import radio.spacia.protocol.StationPlayback;
 import radio.spacia.protocol.StationRetry;
 import radio.spacia.transport.MoqAudioClient;
@@ -48,7 +49,7 @@ public final class RadioStreamClient {
         if (!bootstrap.station().equals(debugStation)) stopDebug();
         if (startStation(bootstrap) == null) return;
         debugStation = bootstrap.station();
-        accept(new RadioVoice(DEBUG, bootstrap.station(), bootstrap.x(), bootstrap.y(), bootstrap.z(), 100, -1));
+        accept(new RadioVoice(DEBUG, bootstrap.station(), bootstrap.x(), bootstrap.y(), bootstrap.z(), 100, -1, SpeakerChannel.MONO));
     }
 
     public static void accept(StationPlayback playback) {
@@ -140,8 +141,8 @@ public final class RadioStreamClient {
                 if (voice.sound != null && voice.sound.isStopped()) voice.stop();
                 if (voice.sound != null || now < voice.nextAttempt) continue;
                 try {
-                    var input = session.timeline.openReader();
                     var definition = voice.definition;
+                    var input = session.timeline.openReader(definition.channel());
                     voice.sound = SpatialAudio.play(new Vec3(definition.x(), definition.y(), definition.z()), input, definition.volume(), definition.direction());
                     if (session.cancelled || session.timeline.generation() != generation) voice.stop();
                     else if (voice.sound.isStopped()) {
@@ -184,7 +185,7 @@ public final class RadioStreamClient {
         Voice voice = VOICES.get(gain.radio());
         if (voice == null) return;
         var previous = voice.definition;
-        voice.definition = new RadioVoice(previous.radio(), previous.station(), previous.x(), previous.y(), previous.z(), gain.volume(), previous.direction());
+        voice.definition = new RadioVoice(previous.radio(), previous.station(), previous.x(), previous.y(), previous.z(), gain.volume(), previous.direction(), previous.channel());
         if (voice.sound != null) voice.sound.setRadioVolume(gain.volume());
     }
 
@@ -199,7 +200,7 @@ public final class RadioStreamClient {
 
     private static boolean sameEmitter(RadioVoice first, RadioVoice second) {
         return first.station().equals(second.station()) && first.x() == second.x() && first.y() == second.y()
-                && first.z() == second.z() && first.direction() == second.direction();
+                && first.z() == second.z() && first.direction() == second.direction() && first.channel() == second.channel();
     }
 
     private static final class Voice {
@@ -254,7 +255,7 @@ public final class RadioStreamClient {
                     Attempt attempt = renewals.take();
                     incoming.clear(); timeline.clear();
                     boolean receivedAudio = false;
-                    try (var decoder = new FramePcmDecoder(timeline::offer, timeline::clear);
+                    try (var decoder = new FramePcmDecoder(timeline);
                          var client = MoqAudioClient.connect(new InetSocketAddress(attempt.bootstrap().host().isEmpty() ? host : attempt.bootstrap().host(), attempt.bootstrap().port()),
                                  attempt.bootstrap().fingerprint(), attempt.bootstrap().token(), bootstrap.station(),
                                  frame -> receive(frame, attempt.revision()))) {

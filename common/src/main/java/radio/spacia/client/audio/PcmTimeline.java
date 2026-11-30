@@ -3,10 +3,13 @@ package radio.spacia.client.audio;
 import java.nio.ByteBuffer;
 import java.util.Objects;
 import java.util.function.LongSupplier;
+import radio.spacia.radio.SpeakerChannel;
 
 /** One bounded station history and playback clock, shared by independent emitter readers. */
 public final class PcmTimeline implements AutoCloseable {
     private final short[] samples;
+    private short[] right;
+    private int channels;
     private final LongSupplier clock;
     private long mediaOrigin = -1;
     private long written;
@@ -29,17 +32,30 @@ public final class PcmTimeline implements AutoCloseable {
     }
 
     /** Media positions preserve missing frames as silence without allocating gaps. */
-    public synchronized void offer(short[] input, long sampleTime) {
+    public synchronized void offer(short[] input, long sampleTime, int channels) {
         if (closed) throw new IllegalStateException("PCM timeline is closed");
-        if (sampleTime < 0 || sampleTime > Long.MAX_VALUE - input.length) throw new IllegalArgumentException("Invalid media position");
+        if ((channels != 1 && channels != 2) || input.length % channels != 0) throw new IllegalArgumentException("Invalid PCM channels");
+        int frames = input.length / channels;
+        if (sampleTime < 0 || sampleTime > Long.MAX_VALUE - frames) throw new IllegalArgumentException("Invalid media position");
+        if (this.channels != 0 && this.channels != channels) throw new IllegalArgumentException("PCM channels changed within publication");
         if (input.length == 0) return;
         if (mediaOrigin < 0) mediaOrigin = sampleTime;
         long position = sampleTime - mediaOrigin;
         if (position < written) throw new IllegalArgumentException("Media position moved backwards");
-        long end = position + input.length;
+        if (channels == 2 && right == null) right = new short[samples.length];
+        this.channels = channels;
+        long end = position + frames;
         long oldest = Math.max(0, end - samples.length);
-        for (long i = Math.max(written, oldest); i < position; i++) samples[(int)(i % samples.length)] = 0;
-        for (int i = Math.max(0, input.length - samples.length); i < input.length; i++) samples[(int)((position + i) % samples.length)] = input[i];
+        for (long i = Math.max(written, oldest); i < position; i++) {
+            int index = (int)(i % samples.length);
+            samples[index] = 0;
+            if (channels == 2) right[index] = 0;
+        }
+        for (int i = Math.max(0, frames - samples.length); i < frames; i++) {
+            int index = (int)((position + i) % samples.length);
+            samples[index] = input[i * channels];
+            if (channels == 2) right[index] = input[2 * i + 1];
+        }
         written = end;
         if (anchored && playbackPosition() < oldest) invalidateReaders();
     }
@@ -52,9 +68,9 @@ public final class PcmTimeline implements AutoCloseable {
         return true;
     }
 
-    public synchronized PcmInput openReader() {
+    public synchronized PcmInput openReader(SpeakerChannel channel) {
         if (closed || !armed) throw new IllegalStateException("PCM timeline is not ready");
-        return new Reader(generation);
+        return new Reader(generation, Objects.requireNonNull(channel));
     }
 
     public synchronized int bufferedSamples() { return (int)Math.min(written, samples.length); }
@@ -70,7 +86,7 @@ public final class PcmTimeline implements AutoCloseable {
     }
 
     public synchronized void clear() {
-        mediaOrigin = -1; written = 0;
+        mediaOrigin = -1; written = 0; channels = 0;
         invalidateReaders();
     }
 
@@ -97,10 +113,11 @@ public final class PcmTimeline implements AutoCloseable {
 
     private final class Reader implements PcmInput {
         private final long epoch;
+        private final SpeakerChannel channel;
         private boolean closed;
         private long next = -1;
 
-        Reader(long epoch) { this.epoch = epoch; }
+        Reader(long epoch, SpeakerChannel channel) { this.epoch = epoch; this.channel = channel; }
 
         @Override
         public void read(ByteBuffer output) {
@@ -112,7 +129,16 @@ public final class PcmTimeline implements AutoCloseable {
                 next = Math.max(next, oldest);
                 boolean underrun = false;
                 while (output.hasRemaining()) {
-                    if (next < written) output.putShort(samples[(int)(next % samples.length)]);
+                    if (next < written) {
+                        int index = (int)(next % samples.length);
+                        short sample = samples[index];
+                        if (channels == 2) sample = switch (channel) {
+                            case LEFT -> sample;
+                            case RIGHT -> right[index];
+                            case MONO -> (short)((sample + right[index]) / 2);
+                        };
+                        output.putShort(sample);
+                    }
                     else { output.putShort((short)0); underrun = true; }
                     next++;
                 }

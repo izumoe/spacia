@@ -1,5 +1,6 @@
 package radio.spacia.client.audio;
 
+import radio.spacia.radio.SpeakerChannel;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import org.junit.jupiter.api.Test;
@@ -10,8 +11,8 @@ class PcmAudioStreamTest {
     void timelineReadersKeepIndependentWoolFiltersAndLifetimes() throws Exception {
         try (var timeline = new PcmTimeline(48000)) {
             short[] samples = new short[24000]; java.util.Arrays.fill(samples, (short)10000);
-            timeline.offer(samples, 0); assertTrue(timeline.start(24000));
-            try (var muffled = new PcmAudioStream(timeline.openReader()); var clear = new PcmAudioStream(timeline.openReader())) {
+            timeline.offer(samples, 0, 1); assertTrue(timeline.start(24000));
+            try (var muffled = new PcmAudioStream(timeline.openReader(SpeakerChannel.MONO)); var clear = new PcmAudioStream(timeline.openReader(SpeakerChannel.MONO))) {
                 muffled.setOcclusion(Occlusion.fromPaths(0, 5, 5, false));
                 var silence = muffled.read(9600);
                 while (silence.hasRemaining()) assertEquals(0, silence.getShort());

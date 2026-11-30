@@ -18,25 +18,29 @@ public final class RadioContent {
     public static final Identifier MULTIROOM_ID = Identifier.fromNamespaceAndPath("spatial_radio", "multiroom_speaker");
     public static final Identifier BOOKSHELF_ID = Identifier.fromNamespaceAndPath("spatial_radio", "bookshelf_speaker");
     public static final Identifier FLOORSTANDING_ID = Identifier.fromNamespaceAndPath("spatial_radio", "floorstanding_speaker");
+    public static final Identifier WALL_ID = Identifier.fromNamespaceAndPath("spatial_radio", "wall_speaker");
     public static final Identifier STAND_ID = Identifier.fromNamespaceAndPath("spatial_radio", "speaker_stand");
     public static final RadioBlock RADIO = speaker(ID, RadioKind.RADIO);
     public static final RadioBlock MULTIROOM = speaker(MULTIROOM_ID, RadioKind.MULTIROOM);
     public static final RadioBlock BOOKSHELF = speaker(BOOKSHELF_ID, RadioKind.BOOKSHELF);
     public static final RadioBlock FLOORSTANDING = speaker(FLOORSTANDING_ID, RadioKind.FLOORSTANDING);
+    public static final RadioBlock WALL = speaker(WALL_ID, RadioKind.WALL);
     public static final Block STAND = new SpeakerStandBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK, STAND_ID)).strength(1.5f).sound(SoundType.METAL).noOcclusion());
     public static final BlockItem RADIO_ITEM = item(ID, RADIO);
     public static final BlockItem MULTIROOM_ITEM = item(MULTIROOM_ID, MULTIROOM);
     public static final BlockItem BOOKSHELF_ITEM = item(BOOKSHELF_ID, BOOKSHELF);
     public static final BlockItem FLOORSTANDING_ITEM = item(FLOORSTANDING_ID, FLOORSTANDING);
+    public static final BlockItem WALL_ITEM = item(WALL_ID, WALL);
     public static final BlockItem STAND_ITEM = item(STAND_ID, STAND);
     public static final BlockEntityType<RadioBlockEntity> RADIO_ENTITY = new BlockEntityType<>(RadioBlockEntity::new,
-            Set.of(RADIO, MULTIROOM, BOOKSHELF, FLOORSTANDING));
+            Set.of(RADIO, MULTIROOM, BOOKSHELF, FLOORSTANDING, WALL));
 
     private static RadioBlock speaker(Identifier id, RadioKind kind) {
-        return new RadioBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK, id))
+        var properties = BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK, id))
                 .strength(1.5f).sound(kind == RadioKind.MULTIROOM ? SoundType.METAL : SoundType.WOOD)
-                .noOcclusion().pushReaction(PushReaction.IMMOVEABLE), kind);
+                .noOcclusion().pushReaction(PushReaction.IMMOVEABLE);
+        return kind == RadioKind.WALL ? new WallSpeakerBlock(properties) : new RadioBlock(properties, kind);
     }
 
     private static BlockItem item(Identifier id, Block block) {

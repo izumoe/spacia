@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": ["spatial_radio:bookshelf_speaker", "minecraft:iron_ingot"],
+  "result": {"id": "spatial_radio:wall_speaker", "count": 1}
+}

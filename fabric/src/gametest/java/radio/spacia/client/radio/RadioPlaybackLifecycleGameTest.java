@@ -20,6 +20,7 @@ import radio.spacia.integration.client.RadioStreamClient;
 import radio.spacia.protocol.RadioBootstrap;
 import radio.spacia.protocol.RadioVoice;
 import radio.spacia.protocol.StationPlayback;
+import radio.spacia.radio.SpeakerChannel;
 import radio.spacia.transport.CapabilityRegistry;
 import radio.spacia.transport.MoqAudioServer;
 
@@ -37,7 +38,7 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
                     return true;
                 });
                 RadioStreamClient.accept(new StationPlayback(bootstrap));
-                RadioStreamClient.accept(new RadioVoice(UUID.randomUUID(), bootstrap.station(), 0, 0, 0, 100, -1));
+                RadioStreamClient.accept(new RadioVoice(UUID.randomUUID(), bootstrap.station(), 0, 0, 0, 100, -1, SpeakerChannel.MONO));
             });
             try { context.waitFor(client -> notified.get(), 200); }
             finally {
@@ -52,7 +53,7 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
     }
 
     private static void recoversAfterNativeDisconnect(ClientGameTestContext context) {
-        UUID station = UUID.randomUUID(), lease = UUID.randomUUID();
+        UUID station = UUID.randomUUID(), lease = UUID.randomUUID(), radio = UUID.randomUUID();
         var capabilities = new CapabilityRegistry(2);
         try (var world = context.worldBuilder().create();
              var endpoint = new MoqAudioServer(new InetSocketAddress("127.0.0.1", 0), capabilities,
@@ -75,12 +76,20 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
             }, 0, 20, TimeUnit.MILLISECONDS);
             context.runOnClient(client -> {
                 RadioStreamClient.accept(new StationPlayback(bootstrap(endpoint, capabilities, lease, station)));
-                RadioStreamClient.accept(new RadioVoice(UUID.randomUUID(), station, 0.5, 102.5, 0.5, 100, -1));
+                RadioStreamClient.accept(new RadioVoice(radio, station, 0.5, 102.5, 0.5, 100, -1, SpeakerChannel.LEFT));
             });
             context.waitFor(client -> activeSound() != null, 200);
-            var first = context.computeOnClient(client -> activeSound());
+            var original = context.computeOnClient(client -> activeSound());
             Object session = context.computeOnClient(client -> session(station));
             PcmTimeline timeline = (PcmTimeline)field(session, "timeline");
+            long generation = timeline.generation();
+            context.runOnClient(client -> RadioStreamClient.accept(new RadioVoice(radio, station, 0.5, 102.5, 0.5, 100, -1, SpeakerChannel.RIGHT)));
+            context.waitFor(client -> original.isStopped() && activeSound() != null && activeSound() != original, 200);
+            context.runOnClient(client -> {
+                check(session(station) == session && timeline.generation() == generation, "Channel selection replaced the station clock");
+                check(endpoint.subscriberCount() == 1, "Channel selection changed the native subscription");
+            });
+            var first = context.computeOnClient(client -> activeSound());
             endpoint.revoke(lease);
             context.waitFor(client -> first.isStopped() && SpatialAudio.musicGain() == 1, 200);
             context.runOnClient(client -> {

@@ -21,6 +21,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
@@ -30,6 +32,7 @@ import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
 import radio.spacia.station.StationCatalog;
 
 /** Runs with the loader's real content registration and world registries. */
@@ -44,6 +47,7 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
                 defaults(server.registryAccess());
                 orientation();
                 variants(server);
+                wallSpeaker(server);
                 var level = server.overworld();
                 var pos = new BlockPos(0, 100, 0);
                 level.setBlock(pos, RadioContent.RADIO.defaultBlockState(), 3);
@@ -79,6 +83,9 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
             world.getServer().runCommand("setblock 3 101 0 spatial_radio:speaker_stand");
             world.getServer().runCommand("setblock 3 102 0 spatial_radio:bookshelf_speaker[rotation=15]");
             world.getServer().runCommand("setblock 6 101 0 spatial_radio:floorstanding_speaker[rotation=15]");
+            world.getServer().runCommand("fill -2 102 3 5 104 3 minecraft:stone");
+            world.getServer().runCommand("setblock -1 103 2 spatial_radio:wall_speaker[facing=north,rotation=1]");
+            world.getServer().runCommand("setblock 4 103 2 spatial_radio:wall_speaker[facing=north,rotation=15]");
             world.getServer().runCommand("tp @p 1.5 101 -7.5 0 8");
             world.getConnection().waitForClientboundPackets();
             context.waitTicks(20);
@@ -229,6 +236,83 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
         var input = CraftingInput.of(3, 3, Arrays.stream(ingredients).map(ItemStack::new).toList());
         check(((ShapedRecipe)recipe).matches(input, server.overworld()), "Crafting ingredients did not match " + name);
         check(((ShapedRecipe)recipe).assemble(input).is(expected), "Crafting produced the wrong " + name);
+    }
+
+    private static void wallSpeaker(MinecraftServer server) {
+        var level = server.overworld();
+        var player = server.getPlayerList().getPlayers().getFirst();
+        var pos = new BlockPos(10, 102, 4);
+        var block = RadioContent.WALL;
+        check(block.kind() == RadioKind.WALL && block.kind().directional(), "Wall speaker must be directional");
+        float previousYaw = player.getYRot();
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            var support = pos.relative(facing.getOpposite());
+            level.setBlock(support, Blocks.STONE.defaultBlockState(), 3);
+            for (int rotation = 0; rotation < 16; rotation++) {
+                player.setYRot(rotation * 22.5f);
+                var placement = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, new ItemStack(RadioContent.WALL_ITEM),
+                        new BlockHitResult(Vec3.atCenterOf(support).add(facing.getStepX() * 0.5, 0, facing.getStepZ() * 0.5), facing, support, false));
+                check(RadioContent.WALL_ITEM.place(placement).consumesAction(), "Wall speaker could not attach to " + facing);
+                var state = level.getBlockState(pos);
+                check(state.is(block) && state.getValue(BlockStateProperties.HORIZONTAL_FACING) == facing, "Wall speaker attached to the wrong wall");
+                check(state.getValue(BlockStateProperties.ROTATION_16) == rotation, "Wall cabinet lost head-style aiming");
+                check(((RadioBlockEntity)level.getBlockEntity(pos)).canEdit(player.getUUID()), "Wall speaker lost placement ownership");
+                var shape = state.getShape(level, pos);
+                check(shape.min(Direction.Axis.X) >= 0 && shape.max(Direction.Axis.X) <= 1
+                        && shape.min(Direction.Axis.Y) >= 0 && shape.max(Direction.Axis.Y) <= 1
+                        && shape.min(Direction.Axis.Z) >= 0 && shape.max(Direction.Axis.Z) <= 1, "Wall cabinet clips into an adjacent block");
+                var attachment = facing.getOpposite();
+                double edge = attachment.getAxisDirection() == Direction.AxisDirection.POSITIVE
+                        ? shape.max(attachment.getAxis()) : shape.min(attachment.getAxis());
+                check(edge == (attachment.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0), "Wall bracket does not reach its support");
+                for (Rotation turn : Rotation.values()) {
+                    var turned = state.rotate(turn);
+                    check(turned.getValue(BlockStateProperties.HORIZONTAL_FACING) == turn.rotate(facing), "Rotating the wall speaker lost its support direction");
+                    check(turned.getValue(BlockStateProperties.ROTATION_16) == turn.rotate(rotation, 16), "Rotating the wall cabinet lost its yaw");
+                }
+                for (Mirror mirror : Mirror.values()) {
+                    var mirrored = state.mirror(mirror);
+                    check(mirrored.getValue(BlockStateProperties.HORIZONTAL_FACING) == mirror.getRotation(facing).rotate(facing), "Mirroring the wall speaker lost its support direction");
+                    check(mirrored.getValue(BlockStateProperties.ROTATION_16) == mirror.mirror(rotation, 16), "Mirroring the wall cabinet lost its yaw");
+                }
+                var drops = Block.getDrops(state, level, pos, level.getBlockEntity(pos));
+                check(drops.size() == 1 && drops.getFirst().is(RadioContent.WALL_ITEM), "Wall speaker drops the wrong item");
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+            }
+            level.setBlock(pos, block.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, facing), 3);
+            var entity = level.getBlockEntity(pos);
+            level.setBlock(support, Blocks.AIR.defaultBlockState(), 3);
+            check(level.getBlockState(pos).isAir() && entity.isRemoved(), "Unsupported wall speaker remained active");
+            var drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(0.5));
+            check(drops.size() == 1 && drops.getFirst().getItem().is(RadioContent.WALL_ITEM), "Removing the support did not drop one wall speaker");
+            drops.forEach(ItemEntity::discard);
+        }
+        player.setYRot(previousYaw);
+        level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 3);
+        var floorPlacement = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, new ItemStack(RadioContent.WALL_ITEM),
+                new BlockHitResult(Vec3.atCenterOf(pos.below()).add(0, 0.5, 0), Direction.UP, pos.below(), false));
+        check(!RadioContent.WALL_ITEM.place(floorPlacement).consumesAction(), "Wall speaker attached to the floor");
+        level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(pos.above(), Blocks.STONE.defaultBlockState(), 3);
+        var ceilingPlacement = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, new ItemStack(RadioContent.WALL_ITEM),
+                new BlockHitResult(Vec3.atCenterOf(pos.above()).add(0, -0.5, 0), Direction.DOWN, pos.above(), false));
+        check(!RadioContent.WALL_ITEM.place(ceilingPlacement).consumesAction(), "Wall speaker attached to the ceiling");
+        level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), 3);
+        var support = pos.south();
+        level.setBlock(support, Blocks.STONE_SLAB.defaultBlockState(), 3);
+        var partialPlacement = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, new ItemStack(RadioContent.WALL_ITEM),
+                new BlockHitResult(Vec3.atCenterOf(support).add(0, 0, -0.5), Direction.NORTH, support, false));
+        check(!RadioContent.WALL_ITEM.place(partialPlacement).consumesAction(), "Wall speaker attached to a non-sturdy face");
+        level.setBlock(support, Blocks.AIR.defaultBlockState(), 3);
+
+        var id = ResourceKey.create(Registries.RECIPE, Identifier.fromNamespaceAndPath("spatial_radio", "wall_speaker"));
+        var recipe = server.getRecipeManager().byKey(id).orElseThrow().value();
+        check(recipe instanceof ShapelessRecipe, "Wall speaker recipe must be shapeless");
+        var input = CraftingInput.of(2, 1, java.util.List.of(new ItemStack(RadioContent.BOOKSHELF_ITEM), new ItemStack(Items.IRON_INGOT)));
+        check(((ShapelessRecipe)recipe).matches(input, level), "Bookshelf speaker and bracket did not craft a wall speaker");
+        check(((ShapelessRecipe)recipe).assemble(input).is(RadioContent.WALL_ITEM), "Wall speaker recipe produced the wrong item");
+        var reversed = CraftingInput.of(2, 1, java.util.List.of(new ItemStack(Items.IRON_INGOT), new ItemStack(RadioContent.BOOKSHELF_ITEM)));
+        check(((ShapelessRecipe)recipe).matches(reversed, level), "Wall speaker recipe depended on ingredient order");
     }
 
     private static RadioBlockEntity radio() { return new RadioBlockEntity(BlockPos.ZERO, RadioContent.RADIO.defaultBlockState()); }
