@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-30",
+  "hardware": "Apple M4 Max; 14 processors visible to Java",
+  "java": "Eclipse Adoptium 25.0.5.1+2-LTS",
+  "minecraft": "26.3",
+  "fabricLoader": "0.19.5",
+  "opusCandidate": "io.github.jaredmdobson:concentus:1.0.2",
+  "aacDecoder": "FDK through Lavaplayer 2.2.7",
+  "clientHeapMiB": 1024,
+  "serverHeapMiB": 1024,
+  "resolution": [
+    640,
+    480
+  ],
+  "maxFps": 60,
+  "vsync": false,
+  "worldSeed": 18793,
+  "aacFixtureSha256": "27ad5659cdd0f345477ceb25d4ef7363a31e4dabc75f595ad505976a195ca9a8",
+  "runs": [
+    {
+      "run": "1796072984747216000",
+      "phase": "comparison",
+      "warmupSeconds": 20,
+      "profileJarSha256": "fa76e115e2fa8266a0cc2fb4eec48f7b4cc01903673fed9305b5683d508f8cab",
+      "probeSourceCommit": "fe5569e"
+    },
+    {
+      "run": "1796074256105981000",
+      "phase": "presentation-control",
+      "warmupSeconds": 60,
+      "profileJarSha256": "e35500a9cd67ea588f16a246fca4025cee9f38f6639f76c7c03b553caa9b540d",
+      "probeSourceCommit": "2978043"
+    },
+    {
+      "run": "1796074387630531000",
+      "phase": "presentation-control",
+      "warmupSeconds": 60,
+      "profileJarSha256": "e35500a9cd67ea588f16a246fca4025cee9f38f6639f76c7c03b553caa9b540d",
+      "probeSourceCommit": "2978043"
+    }
+  ],
+  "humanListening": "No obvious difference on the piano and speech native-then-Concentus pairs.",
+  "earlierOutlier": "concentus-4-r2 retained; exact cause unresolved; not reproduced in the longer-warmup presentation control."
+}

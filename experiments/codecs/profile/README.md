@@ -53,6 +53,13 @@ The JFR analyzer separately extracts actual `jdk.GCPhasePause` events that
 intersect the measured window. It records full pause duration and the portion
 inside the window, and does not count concurrent GC duration as a pause.
 
+The diagnostic also records `radio.spacia.FramePresentation` around the exact
+`GlSurface.present()` call to `SDL_GL_SwapWindow`. It reuses one JFR event object
+per surface, records without stack traces and adds no event allocation per
+frame. The analyzer reports presentation percentiles separately from frame
+intervals and GC. A zero presentation-event count in an older recording means
+that timing was unavailable, not that presentation took zero time.
+
 The test-only codec mixins redirect steady-state encode/decode calls while
 allowing the native wrappers to allocate and close their handles normally.
 Those one-time allocations remain in Concentus runs. A test-only address-policy
@@ -71,3 +78,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test
 ```
 
 The Python GC tests use selected events from an actual JDK 25 G1 recording.
+Presentation parsing uses events serialized by the real reusable-event test.
+
+The recorded local comparison and warmed diagnostic pair are in
+[RESULTS.md](RESULTS.md).

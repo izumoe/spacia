@@ -5,9 +5,13 @@ Tested 2026-11-30 on `natb-c/codec-prototypes`, based on `6085e2d`.
 ## Decision
 
 Concentus is a functional candidate for the radio's 48 kHz, 20 ms Opus path.
-Its Java heap allocation is substantially higher than the current native codec.
-Keep this as an isolated prototype until a listening pass and in-game GC/frame
-timing checks justify adoption.
+The [listening and in-game GC pass](profile/RESULTS.md) found no obvious audible
+difference on the two clips. Concentus GC pauses stayed below 10 ms in the
+measured game windows.
+The warmed four-station controls matched at about 17.1 ms p99 frame intervals.
+One earlier four-station frame outlier remains unexplained and is retained in
+the results. Its Java heap allocation remains substantially higher than native.
+Production still uses native Opus; the migration decision is separate.
 
 None of the inspected JAAD candidates passes every AAC fixture gate. Keep FDK
 AAC in production. Dieter's fork is the closest, passing 5 of 6 fixtures, but
@@ -20,7 +24,7 @@ source sets and tasks are opt-in; neither candidate is packaged into mod jars.
 
 Exact artifact: `io.github.jaredmdobson:concentus:1.0.2`.
 
-The 12 prototype test cases cover native/native, Java/native, native/Java and
+The 12 codec-contract test cases cover native/native, Java/native, native/Java and
 Java/Java encode/decode combinations in mono and stereo at 96 kbit/s. They check
 20 ms frames, pitch, energy, stereo separation, packet limits, invalid inputs,
 configuration boundaries, closure and real authenticated moq-lite delivery.
@@ -121,7 +125,9 @@ Primary sources: [Concentus lineage](https://github.com/lostromb/concentus/blob/
 
 ## Production regression checks
 
-All 178 existing common tests pass. Fabric and NeoForge jars build successfully.
-Both mod jars and their source jars were inspected and contain no Concentus,
-JAAD or prototype entries. No new in-game or listening claim is made by this
-prototype.
+All 178 existing common tests pass, along with 20 codec/listening tests, five
+profile tests and 18 Python measurement tests. Fabric and NeoForge jars build
+successfully and pass packaged native-dependency checks. Production jars and
+source jars contain no Concentus, JAAD or profiling entries. The separate test
+mod and the limits of the in-game measurements are documented in the
+[pass report](profile/RESULTS.md).

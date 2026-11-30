@@ -1,0 +1,11 @@
+clip,encoder,decoder,samples_per_channel,encoder_delay_samples,peak,clipped_samples,rms_dbfs,waveform_snr_db
+piano,reference,reference,960000,0,9944,0,-29.834716,Infinity
+piano,native,native,960000,312,9946,0,-29.831662,26.848504
+piano,native,concentus,960000,312,9945,0,-29.830169,26.848247
+piano,concentus,native,960000,312,9873,0,-29.829980,25.722932
+piano,concentus,concentus,960000,312,9874,0,-29.828364,25.722367
+speech,reference,reference,960000,0,23122,0,-23.469167,Infinity
+speech,native,native,960000,312,23749,0,-23.447146,24.068777
+speech,native,concentus,960000,312,23750,0,-23.445734,24.068235
+speech,concentus,native,960000,312,24762,0,-23.451828,23.843403
+speech,concentus,concentus,960000,312,24760,0,-23.450369,23.842334
