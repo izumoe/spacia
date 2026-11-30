@@ -1,0 +1,3 @@
+*.gradle text eol=lf
+*.bat text eol=crlf
+docs/implementation-plan.md whitespace=-blank-at-eol

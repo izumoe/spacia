@@ -1,0 +1,16 @@
+plugins { id 'java-library' }
+
+base { archivesName = "${mod_id}-${project.name}-${minecraft_version}" }
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(java_version)
+    withSourcesJar()
+}
+
+processResources {
+    def properties = [version: version, mod_id: mod_id, mod_name: mod_name,
+                      minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
+                      fabric_loader_version: fabric_loader_version, neoforge_version: neoforge_version,
+                      neoforge_loader_version_range: neoforge_loader_version_range, java_version: java_version]
+    inputs.properties(properties)
+    filesMatching(['fabric.mod.json', 'META-INF/neoforge.mods.toml']) { expand properties }
+}
