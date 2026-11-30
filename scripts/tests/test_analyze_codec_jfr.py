@@ -1,4 +1,5 @@
 import copy
+from decimal import Decimal
 import json
 from pathlib import Path
 import sys
@@ -13,6 +14,7 @@ class CodecJfrTest(unittest.TestCase):
     def setUpClass(cls):
         # Actual JDK 25 G1 events from a 96 MiB allocation workload with explicit GC.
         cls.recording = json.loads((Path(__file__).parent / "fixtures/codec_gc_events.json").read_text())
+        cls.presentation = json.loads((Path(__file__).parent / "fixtures/codec_presentation_events.json").read_text())
 
     def test_counts_pauses_without_counting_concurrent_gc_as_stalls(self):
         result = summarize_events(self.recording, 1796072559860, 0.1)
@@ -22,6 +24,32 @@ class CodecJfrTest(unittest.TestCase):
         self.assertAlmostEqual(9.091708, result["inWindowPauseMillis"])
         self.assertAlmostEqual(5.0265, result["maxPauseMillis"])
         self.assertAlmostEqual(5.0265, result["p95PauseMillis"])
+
+    def test_legacy_gc_recordings_have_an_empty_presentation_summary(self):
+        result = summarize_events(self.recording, 1796072559860, 0.1)
+        self.assertEqual({"count": 0, "p50Millis": 0, "p95Millis": 0, "p99Millis": 0,
+                          "maxMillis": 0, "totalMillis": 0, "inWindowMillis": 0}, result["presentation"])
+
+    def test_summarizes_actual_reused_presentation_events_separately_from_gc(self):
+        result = summarize_events(self.presentation, 1796074178918, 0.001)
+        timing = result["presentation"]
+        self.assertEqual(0, result["pauseCount"])
+        self.assertEqual(0, result["collectionEventCount"])
+        self.assertEqual(2, timing["count"])
+        self.assertAlmostEqual(0.000125, timing["p50Millis"])
+        self.assertAlmostEqual(0.001417, timing["p95Millis"])
+        self.assertAlmostEqual(0.001417, timing["p99Millis"])
+        self.assertAlmostEqual(0.001417, timing["maxMillis"])
+        self.assertAlmostEqual(0.001542, timing["totalMillis"])
+        self.assertAlmostEqual(0.001542, timing["inWindowMillis"])
+
+    def test_clips_presentation_at_window_boundary_and_excludes_outside_events(self):
+        timing = summarize_events(self.presentation, Decimal("1796074178918.906"),
+                                  Decimal("0.000001"))["presentation"]
+        self.assertEqual(1, timing["count"])
+        self.assertAlmostEqual(0.001, timing["inWindowMillis"])
+        self.assertAlmostEqual(0.001417, timing["totalMillis"])
+        self.assertEqual(0, summarize_events(self.presentation, 1796074178919, 0.001)["presentation"]["count"])
 
     def test_clips_pause_time_at_window_boundary_without_hiding_whole_pause(self):
         result = summarize_events(self.recording, 1796072559867, 0.001)

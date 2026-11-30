@@ -3,6 +3,6 @@
   "package": "radio.spacia.codecprofile.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": ["ProfileEncoderMixin", "ProfileDecoderMixin", "ProfileTimelineMixin", "ProfileLoopbackMixin"],
-  "client": ["ProfileFrameMixin"],
+  "client": ["ProfileFrameMixin", "ProfilePresentationMixin"],
   "injectors": { "defaultRequire": 1 }
 }

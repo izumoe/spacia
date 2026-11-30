@@ -22,6 +22,7 @@ public final class CodecProfileMod implements ModInitializer {
     private String previousLabel = "";
 
     public static boolean managed() { return CODEC.equals("concentus"); }
+    public static boolean profileActive() { return active != null; }
 
     @Override public void onInitialize() {
         if (!CODEC.equals("native") && !managed()) throw new IllegalArgumentException("Unsupported profile codec: " + CODEC);

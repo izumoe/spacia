@@ -1,0 +1,50 @@
+{
+  "recording": {
+    "events": [
+      {
+        "type": "radio.spacia.FramePresentation",
+        "values": {
+          "startTime": "2026-11-30T15:29:38.918905917-06:00",
+          "duration": "PT0.000001417S",
+          "eventThread": {
+            "osName": "Test worker",
+            "osThreadId": 5379,
+            "javaName": "Test worker",
+            "javaThreadId": 3,
+            "group": {
+              "parent": {
+                "parent": null,
+                "name": "system"
+              },
+              "name": "main"
+            },
+            "virtual": false
+          },
+          "stackTrace": null
+        }
+      },
+      {
+        "type": "radio.spacia.FramePresentation",
+        "values": {
+          "startTime": "2026-11-30T15:29:38.918921417-06:00",
+          "duration": "PT0.000000125S",
+          "eventThread": {
+            "osName": "Test worker",
+            "osThreadId": 5379,
+            "javaName": "Test worker",
+            "javaThreadId": 3,
+            "group": {
+              "parent": {
+                "parent": null,
+                "name": "system"
+              },
+              "name": "main"
+            },
+            "virtual": false
+          },
+          "stackTrace": null
+        }
+      }
+    ]
+  }
+}

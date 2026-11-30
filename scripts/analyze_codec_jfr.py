@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract actual GC pauses intersecting each codec profile's measurement window."""
+"""Extract GC pauses and frame presentation calls intersecting each measured window."""
 
 import argparse
 from datetime import datetime
@@ -33,15 +33,19 @@ def duration_nanos(value):
     return int((Decimal(hours or 0) * 3600 + Decimal(minutes or 0) * 60 + Decimal(seconds or 0)) * 1_000_000_000)
 
 
+def percentile(sorted_values, fraction):
+    return sorted_values[math.ceil(len(sorted_values) * fraction) - 1] if sorted_values else 0
+
+
 def summarize_events(recording, started_at_millis, elapsed_seconds):
     start, elapsed = Decimal(str(started_at_millis)), Decimal(str(elapsed_seconds))
     if not start.is_finite() or not elapsed.is_finite() or start < 0 or elapsed <= 0:
         raise ValueError("Expected a finite positive measurement window")
     start_nanos = int(start * 1_000_000)
     end_nanos = start_nanos + int(elapsed * 1_000_000_000)
-    pauses, collections = [], 0
+    pauses, collections, presentation = [], 0, []
     for event in recording["recording"]["events"]:
-        if event["type"] not in ("jdk.GCPhasePause", "jdk.GarbageCollection"):
+        if event["type"] not in ("jdk.GCPhasePause", "jdk.GarbageCollection", "radio.spacia.FramePresentation"):
             continue
         values = event["values"]
         event_start = timestamp_nanos(values["startTime"])
@@ -51,16 +55,24 @@ def summarize_events(recording, started_at_millis, elapsed_seconds):
             continue
         if event["type"] == "jdk.GarbageCollection":
             collections += 1
+        elif event["type"] == "radio.spacia.FramePresentation":
+            presentation.append((duration / 1_000_000, overlap / 1_000_000))
         else:
             pauses.append({"gcId": values["gcId"], "startedAt": values["startTime"],
                            "durationMillis": duration / 1_000_000, "inWindowMillis": overlap / 1_000_000})
     durations = sorted(pause["durationMillis"] for pause in pauses)
+    presentation_durations = sorted(duration for duration, overlap in presentation)
     return {"windowStartMillis": float(start), "windowSeconds": float(elapsed),
             "pauseCount": len(pauses), "collectionEventCount": collections,
             "totalPauseMillis": sum(durations), "inWindowPauseMillis": sum(pause["inWindowMillis"] for pause in pauses),
             "maxPauseMillis": durations[-1] if durations else 0,
-            "p95PauseMillis": durations[math.ceil(len(durations) * 0.95) - 1] if durations else 0,
-            "pauses": pauses}
+            "p95PauseMillis": percentile(durations, 0.95), "pauses": pauses,
+            "presentation": {"count": len(presentation), "p50Millis": percentile(presentation_durations, 0.50),
+                             "p95Millis": percentile(presentation_durations, 0.95),
+                             "p99Millis": percentile(presentation_durations, 0.99),
+                             "maxMillis": presentation_durations[-1] if presentation_durations else 0,
+                             "totalMillis": sum(presentation_durations),
+                             "inWindowMillis": sum(overlap for duration, overlap in presentation)}}
 
 
 def main():
@@ -80,7 +92,8 @@ def main():
         measurement = json.loads(path.read_text())
         summary = {key: measurement[key] for key in ("label", "codec", "stations", "repeat")}
         for side, directory in (("server", path.parent / "server"), ("client", path.parent / "RadioTest1")):
-            output = subprocess.run([str(jfr), "print", "--json", "--events", "jdk.GCPhasePause,jdk.GarbageCollection",
+            output = subprocess.run([str(jfr), "print", "--json", "--events",
+                                     "jdk.GCPhasePause,jdk.GarbageCollection,radio.spacia.FramePresentation",
                                      str(directory / "measurement.jfr")], check=True, capture_output=True, text=True)
             (directory / "jfr-gc-events.json").write_text(output.stdout)
             window = measurement[side]
