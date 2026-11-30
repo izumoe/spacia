@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "radio.spacia.dedicatedtest",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["PcmReadProbeMixin", "MoqClientProbeMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

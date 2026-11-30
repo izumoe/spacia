@@ -1,0 +1,194 @@
+package radio.spacia.client.radio;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import radio.spacia.client.audio.PcmSound;
+import radio.spacia.client.audio.SpatialAudio;
+import radio.spacia.protocol.GroupSave;
+import radio.spacia.protocol.RadioConfigure;
+import radio.spacia.protocol.RadioLink;
+import radio.spacia.protocol.StationSave;
+import radio.spacia.transport.MoqAudioClient;
+
+/** Test-only controller; all radio mutations travel through the real client connection. */
+public final class DedicatedClientProbe implements ClientModInitializer {
+    private static final AtomicLong PCM_READS = new AtomicLong();
+    private static final AtomicLong NONSILENT_READS = new AtomicLong();
+    private static final AtomicLong MEDIA_CONNECTIONS = new AtomicLong();
+    private static volatile MoqAudioClient media;
+    private final ArrayList<PcmSound> sounds = new ArrayList<>();
+    private final Path directory = Path.of(System.getProperty("spatialradio.test.directory"));
+    private final String address = System.getProperty("spatialradio.test.server");
+    private int ticks;
+    private int acknowledged;
+    private int currentId;
+    private JsonObject command;
+    private Object previousScreen;
+    private boolean connecting;
+    private boolean listening;
+    private String error;
+
+    @Override public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+
+    public static void recordPcm(ByteBuffer pcm) {
+        if (pcm == null || !pcm.hasRemaining()) return;
+        PCM_READS.incrementAndGet();
+        var data = pcm.duplicate().order(ByteOrder.nativeOrder());
+        while (data.remaining() >= 2) if (Math.abs((int)data.getShort()) > 32) {
+            NONSILENT_READS.incrementAndGet();
+            break;
+        }
+    }
+
+    public static void recordConnection(MoqAudioClient connection) {
+        media = connection;
+        MEDIA_CONNECTIONS.incrementAndGet();
+    }
+
+    private void tick(Minecraft client) {
+        if (++ticks % 5 != 0) return;
+        try {
+            if (!listening) {
+                client.getSoundManager().addListener((sound, event, range) -> {
+                    if (sound instanceof PcmSound pcm) sounds.add(pcm);
+                });
+                listening = true;
+            }
+            if (!connecting && client.gui.screen() instanceof TitleScreen) connect(client);
+            Path input = directory.resolve("command.json");
+            if (Files.exists(input)) {
+                var next = JsonParser.parseString(Files.readString(input)).getAsJsonObject();
+                if (next.get("id").getAsInt() > currentId) {
+                    command = next; currentId = next.get("id").getAsInt();
+                    previousScreen = client.gui.screen();
+                    execute(client);
+                }
+            }
+            if (command != null && complete(client)) { acknowledged = currentId; command = null; }
+            if (client.gui.screen() instanceof DisconnectedScreen disconnected) error = disconnected.getNarrationMessage().getString();
+        } catch (Exception failure) {
+            error = failure.toString();
+        }
+        try { writeStatus(client); }
+        catch (Exception failure) { throw new IllegalStateException("Cannot write dedicated test status", failure); }
+    }
+
+    private void connect(Minecraft client) {
+        connecting = true;
+        client.options.pauseOnLostFocus = false;
+        client.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.2);
+        client.options.getSoundSourceOptionInstance(SoundSource.BLOCKS).set(1.0);
+        ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(address),
+                new ServerData("Dedicated test", address, ServerData.Type.OTHER), false, null);
+    }
+
+    private void execute(Minecraft client) {
+        String action = command.get("action").getAsString();
+        switch (action) {
+            case "open" -> {
+                var coordinates = command.getAsJsonArray("pos");
+                var pos = new BlockPos(coordinates.get(0).getAsInt(), coordinates.get(1).getAsInt(), coordinates.get(2).getAsInt());
+                client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+            }
+            case "station" -> {
+                var panel = ((RadioScreen)client.gui.screen()).data;
+                UUID station = command.has("station") ? UUID.fromString(command.get("station").getAsString()) : null;
+                ClientPlayNetworking.send(new StationSave(panel.pos(), panel.radio(), station,
+                        command.get("name").getAsString(), command.get("url").getAsString(), command.get("public").getAsBoolean()));
+            }
+            case "configure" -> {
+                var panel = ((RadioScreen)client.gui.screen()).data;
+                ClientPlayNetworking.send(new RadioConfigure(panel.pos(), panel.radio(), UUID.fromString(command.get("station").getAsString()),
+                        command.get("enabled").getAsBoolean(), command.get("volume").getAsInt()));
+            }
+            case "group" -> {
+                var panel = ((RadioScreen)client.gui.screen()).data;
+                ClientPlayNetworking.send(new GroupSave(panel.pos(), panel.radio(), null, command.get("name").getAsString()));
+            }
+            case "link" -> {
+                var panel = ((RadioScreen)client.gui.screen()).data;
+                ClientPlayNetworking.send(new RadioLink(panel.pos(), panel.radio(), UUID.fromString(command.get("group").getAsString())));
+            }
+            case "close" -> client.gui.setScreen(null);
+            case "dropMedia" -> media.close();
+            case "disconnect" -> client.disconnect(new TitleScreen(), false);
+            case "reconnect" -> connect(client);
+            case "stop" -> client.stop();
+            default -> throw new IllegalArgumentException("Unknown dedicated test action: " + action);
+        }
+    }
+
+    private boolean complete(Minecraft client) {
+        return switch (command.get("action").getAsString()) {
+            case "open", "station", "configure", "group", "link" -> client.gui.screen() instanceof RadioScreen && client.gui.screen() != previousScreen;
+            case "disconnect" -> client.level == null;
+            case "reconnect" -> client.level != null && client.player != null;
+            default -> true;
+        };
+    }
+
+    private void writeStatus(Minecraft client) throws Exception {
+        sounds.removeIf(PcmSound::isStopped);
+        var status = new JsonObject();
+        status.addProperty("ack", acknowledged);
+        status.addProperty("connected", client.level != null && client.player != null);
+        status.addProperty("arenaLoaded", client.level != null && client.level.isLoaded(new BlockPos(-4, 100, -4))
+                && client.level.isLoaded(new BlockPos(10, 108, 10)));
+        status.addProperty("integratedServer", client.getSingleplayerServer() != null);
+        status.addProperty("activeVoices", sounds.stream().filter(client.getSoundManager()::isActive).count());
+        status.addProperty("pcmReads", PCM_READS.get());
+        status.addProperty("nonsilentReads", NONSILENT_READS.get());
+        status.addProperty("mediaConnections", MEDIA_CONNECTIONS.get());
+        status.addProperty("musicGain", SpatialAudio.musicGain());
+        status.addProperty("screen", client.gui.screen() == null ? "" : client.gui.screen().getClass().getSimpleName());
+        if (error != null) status.addProperty("error", error);
+        if (client.gui.screen() instanceof RadioScreen radio) {
+            var panel = radio.data;
+            var detail = new JsonObject();
+            detail.addProperty("radio", panel.radio().toString());
+            detail.addProperty("station", panel.station() == null ? "" : panel.station().toString());
+            detail.addProperty("group", panel.group() == null ? "" : panel.group().toString());
+            detail.addProperty("enabled", panel.enabled());
+            detail.addProperty("editable", panel.editable());
+            detail.addProperty("volume", panel.volume());
+            var rows = new JsonArray();
+            for (var station : panel.stations()) {
+                var row = new JsonObject();
+                row.addProperty("id", station.id().toString()); row.addProperty("name", station.name());
+                row.addProperty("mine", station.mine()); row.addProperty("public", station.isPublic());
+                row.addProperty("urlEmpty", station.url().isEmpty()); rows.add(row);
+            }
+            detail.add("stations", rows); status.add("panel", detail);
+        }
+        Path temporary = directory.resolve("status.tmp");
+        Files.writeString(temporary, status.toString());
+        Files.move(temporary, directory.resolve("status.json"), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+}

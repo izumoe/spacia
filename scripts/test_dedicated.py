@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Exercise packaged mods with a separate local server and two real Fabric clients.
+
+Install a Fabric or NeoForge server under build/dedicated/<loader>-server first.
+The Minecraft connection uses offline mode on loopback. All worlds and client
+profiles are isolated under build/dedicated; no personal launcher profiles are used.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+JAVA = Path(os.environ.get("JAVA_HOME", "")) / "bin" / "java"
+JVM_OPTIONS = ["--enable-native-access=ALL-UNNAMED", "-Dorg.lwjgl.system.memoryBackend=ffm", "-Djoml.nounsafe=true"]
+
+
+def wait_for(description, predicate, processes, timeout=90):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for name, process in processes:
+            if process.poll() is not None:
+                raise RuntimeError(f"{name} exited with {process.returncode} while waiting for {description}")
+        result = predicate()
+        if result:
+            return result
+        time.sleep(0.2)
+    raise TimeoutError(f"Timed out waiting for {description}")
+
+
+def status(directory):
+    path = directory / "status.json"
+    if not path.exists():
+        return {}
+    value = json.loads(path.read_text())
+    if "error" in value:
+        raise RuntimeError(f"{directory.name}: {value['error']}")
+    if value.get("integratedServer"):
+        raise AssertionError("A dedicated test client started an integrated server")
+    return value
+
+
+class Client:
+    def __init__(self, index, run, launch, port):
+        self.name = f"RadioTest{index}"
+        self.directory = run / self.name
+        self.directory.mkdir()
+        (self.directory / "options.txt").write_text("onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:5\nmaxFps:30\n")
+        mods = self.directory / "mods"
+        mods.mkdir()
+        for artifact in (launch["mod"], launch["probe"], launch["fabricApi"]):
+            shutil.copy2(artifact, mods)
+        self.log = (self.directory / "console.log").open("w")
+        args = [str(JAVA), *(["-XstartOnFirstThread"] if sys.platform == "darwin" else []), *JVM_OPTIONS, "-Xmx2G",
+                f"-Dspatialradio.test.directory={self.directory}",
+                f"-Dspatialradio.test.server=127.0.0.1:{port}",
+                "-cp", os.pathsep.join(launch["classpath"]), "net.fabricmc.loader.impl.launch.knot.KnotClient",
+                "--username", self.name, "--version", launch["minecraftVersion"],
+                "--gameDir", str(self.directory), "--assetsDir", launch["assets"],
+                "--assetIndex", launch["assetIndex"], "--accessToken", "0", "--userType", "legacy",
+                "--width", "640", "--height", "480"]
+        self.process = subprocess.Popen(args, cwd=self.directory, stdout=self.log, stderr=subprocess.STDOUT)
+        self.serial = 0
+
+    def read(self):
+        return status(self.directory)
+
+    def command(self, action, processes, **arguments):
+        self.serial += 1
+        temporary = self.directory / "command.tmp"
+        temporary.write_text(json.dumps({"id": self.serial, "action": action, **arguments}))
+        temporary.replace(self.directory / "command.json")
+        return wait_for(f"{self.name} {action}", lambda: (value if (value := self.read()).get("ack") == self.serial else None), processes)
+
+    def has_audio(self, voices, baseline):
+        value = self.read()
+        return (value.get("activeVoices") == voices and value.get("nonsilentReads", 0) >= baseline + 10
+                and value.get("musicGain", 1) < 0.99)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--loader", choices=("fabric", "neoforge"), required=True)
+    parser.add_argument("--stream-url", default="https://icecast.radiofrance.fr/fip-midfi.mp3")
+    parser.add_argument("--skip-build", action="store_true", help="Reuse already built packaged jars and launch metadata")
+    args = parser.parse_args()
+    if not JAVA.is_file():
+        parser.error("Set JAVA_HOME to a Java 25 JDK")
+    if not args.skip_build:
+        subprocess.run([str(ROOT / "gradlew"), ":fabric:prepareDedicatedTest", ":neoforge:jar"], cwd=ROOT, check=True)
+    launch = json.loads((ROOT / "fabric/build/dedicated-test-launch.json").read_text())
+    directory = ROOT / "build/dedicated" / f"{args.loader}-server"
+    if not directory.is_dir():
+        parser.error(f"Install the {args.loader} server into {directory} first")
+    run = ROOT / "build/dedicated/runs" / f"{args.loader}-{time.time_ns()}"
+    run.mkdir(parents=True)
+    print(f"Dedicated test logs: {run}", flush=True)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    (directory / "eula.txt").write_text("eula=true\n")
+    (directory / "server.properties").write_text("\n".join([
+        "server-ip=127.0.0.1", f"server-port={port}", "online-mode=false", "enforce-secure-profile=false",
+        "gamemode=creative", "spawn-protection=0", "view-distance=5", "simulation-distance=5",
+        "pause-when-empty-seconds=-1", "enable-rcon=false", "white-list=false", "enforce-whitelist=false", "level-type=minecraft:normal",
+        f"level-name={run / 'world'}", "",
+    ]))
+    mods = directory / "mods"
+    mods.mkdir(exist_ok=True)
+    for existing in mods.glob("spatial_radio-*.jar"):
+        existing.unlink()
+    mod = Path(launch["neoforgeMod"] if args.loader == "neoforge" else launch["mod"])
+    shutil.copy2(mod, mods)
+    if args.loader == "fabric":
+        shutil.copy2(launch["fabricApi"], mods)
+        server_args = ["-jar", "fabric-server-launch.jar"]
+    else:
+        server_args = [f"@libraries/net/neoforged/neoforge/{launch['neoforgeVersion']}/unix_args.txt"]
+    server_log = (run / "server.log").open("w")
+    server = subprocess.Popen([str(JAVA), *JVM_OPTIONS, "-Dspatialradio.port=0", "-Xmx2G", *server_args, "nogui"],
+                              cwd=directory, stdin=subprocess.PIPE, stdout=server_log, stderr=subprocess.STDOUT, text=True)
+    processes = [("server", server)]
+    clients = []
+
+    def console(command):
+        server.stdin.write(command + "\n")
+        server.stdin.flush()
+
+    def both_audio(voices, baseline):
+        return all(client.has_audio(voices, base) for client, base in zip(clients, baseline))
+
+    def marker(message):
+        print(f"PASS {message}", flush=True)
+
+    try:
+        wait_for("dedicated server startup", lambda: 'Done (' in (run / "server.log").read_text(), processes, timeout=150)
+        for index in (1, 2):
+            client = Client(index, run, launch, port)
+            clients.append(client)
+            processes.append((client.name, client.process))
+        wait_for("two multiplayer clients", lambda: all(client.read().get("connected") for client in clients), processes, timeout=150)
+        first, second = clients
+        marker(f"two real Fabric clients connected to packaged {args.loader} server")
+        console("gamemode spectator @a")
+        console("tp RadioTest1 5.5 101 0.5 90 0")
+        console("tp RadioTest2 5.5 101 3.5 90 0")
+        wait_for("arena chunks loaded on both clients", lambda: all(client.read().get("arenaLoaded") for client in clients), processes)
+        console("fill -4 100 -4 10 108 10 minecraft:air")
+        console("fill -4 100 -4 10 100 10 minecraft:stone")
+        for z in (0, 2, 4):
+            console(f"setblock 2 101 {z} spatial_radio:multiroom_speaker")
+        console("gamemode creative @a")
+        time.sleep(2)
+        first.command("open", processes, pos=[2, 101, 0])
+        panel = first.command("station", processes, name="Dedicated test", url=args.stream_url, public=False)["panel"]
+        station = next(row["id"] for row in panel["stations"] if row["name"] == "Dedicated test")
+        first.command("configure", processes, station=station, enabled=True, volume=100)
+        group = first.command("group", processes, name="Linked test")["panel"]["group"]
+        first.command("close", processes)
+        first.command("open", processes, pos=[2, 101, 2])
+        first.command("link", processes, group=group)
+        first.command("configure", processes, station=station, enabled=True, volume=50)
+        first.command("close", processes)
+        panel = second.command("open", processes, pos=[2, 101, 4])["panel"]
+        assert not any(row["id"] == station for row in panel["stations"]), "Private station leaked into another player's picker"
+        second.command("close", processes)
+        baseline = [client.read().get("nonsilentReads", 0) for client in clients]
+        wait_for("two speakers playing nonzero decoded PCM on both clients", lambda: both_audio(2, baseline), processes)
+        marker("private station audible to both players, hidden from other player's picker; two shared speakers play real PCM")
+
+        first.command("open", processes, pos=[2, 101, 0])
+        first.command("configure", processes, station=station, enabled=False, volume=100)
+        first.command("close", processes)
+        wait_for("shared power off", lambda: all(client.read().get("activeVoices") == 0 and client.read().get("musicGain") == 1 for client in clients), processes)
+        first.command("open", processes, pos=[2, 101, 2])
+        assert first.read()["panel"]["volume"] == 50, "Linking or shared power overwrote individual volume"
+        first.command("configure", processes, station=station, enabled=True, volume=50)
+        first.command("close", processes)
+        baseline = [client.read().get("nonsilentReads", 0) for client in clients]
+        wait_for("shared power on", lambda: both_audio(2, baseline), processes)
+        marker("group power controls both speakers and preserves individual volume")
+
+        first.command("open", processes, pos=[2, 101, 0])
+        first.command("station", processes, station=station, name="Dedicated test", url=args.stream_url, public=True)
+        first.command("close", processes)
+        panel = second.command("open", processes, pos=[2, 101, 4])["panel"]
+        row = next(row for row in panel["stations"] if row["id"] == station)
+        assert not row["mine"] and row["public"] and row["urlEmpty"], "Public picker disclosed another owner's stream URL"
+        second.command("configure", processes, station=station, enabled=True, volume=35)
+        second.command("close", processes)
+        baseline = [client.read().get("nonsilentReads", 0) for client in clients]
+        wait_for("public station on second player's radio", lambda: both_audio(3, baseline), processes)
+        marker("another player selects public station without receiving source URL")
+
+        previous_connections = second.read()["mediaConnections"]
+        second.command("dropMedia", processes)
+        wait_for("fresh game-channel credentials", lambda: second.read().get("mediaConnections", 0) > previous_connections, processes)
+        baseline_second = second.read()["nonsilentReads"]
+        wait_for("new decoded PCM after automatic media recovery", lambda: second.has_audio(3, baseline_second + 60), processes)
+        marker("closed native media connection automatically obtains fresh credentials and resumes all speakers")
+
+        second.command("disconnect", processes)
+        wait_for("disconnected client cleanup", lambda: second.read().get("activeVoices") == 0, processes)
+        baseline_first = first.read()["nonsilentReads"]
+        wait_for("remaining listener uninterrupted", lambda: first.has_audio(3, baseline_first), processes)
+        second.command("reconnect", processes)
+        console("tp RadioTest2 5.5 101 3.5 90 0")
+        baseline = [client.read().get("nonsilentReads", 0) for client in clients]
+        wait_for("rejoined listener gets fresh playback", lambda: both_audio(3, baseline), processes)
+        marker("player disconnect releases audio and rejoining restores all speakers while other listener continues")
+        result = {"loader": args.loader, "stream": args.stream_url, "clients": [client.read() for client in clients]}
+        (run / "passed.json").write_text(json.dumps(result, indent=2))
+        print(f"Dedicated playback test passed: {run / 'passed.json'}", flush=True)
+    finally:
+        for client in clients:
+            if client.process.poll() is None:
+                path = client.directory / "command.tmp"
+                path.write_text(json.dumps({"id": client.serial + 1, "action": "stop"}))
+                path.replace(client.directory / "command.json")
+        if server.poll() is None:
+            console("stop")
+        for _, process in processes:
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=10)
+        server_log.close()
+        for client in clients:
+            client.log.close()
+
+
+if __name__ == "__main__":
+    main()

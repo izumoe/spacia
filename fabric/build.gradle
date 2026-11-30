@@ -75,3 +75,49 @@ tasks.matching { it.name == 'runClientGameTest' }.configureEach {
         }
     }
 }
+
+sourceSets {
+    dedicatedTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+
+tasks.register('dedicatedTestJar', Jar) {
+    dependsOn tasks.named('dedicatedTestClasses')
+    archiveClassifier = 'dedicated-test'
+    destinationDirectory = layout.buildDirectory.dir('dedicated-test')
+    from sourceSets.dedicatedTest.output
+}
+
+def neoForgeProject = project(':neoforge')
+tasks.register('prepareDedicatedTest') {
+    dependsOn tasks.named('jar'), tasks.named('dedicatedTestJar'), tasks.named('downloadAssets')
+    def output = layout.buildDirectory.file('dedicated-test-launch.json')
+    outputs.file(output)
+    outputs.upToDateWhen { false }
+    doLast {
+        def excluded = configurations.mediaLibraries.files + configurations.compileClasspath.resolvedConfiguration.resolvedArtifacts
+                .findAll { it.moduleVersion.id.group == 'net.fabricmc.fabric-api' }.collect { it.file }
+        def classpath = sourceSets.main.runtimeClasspath.files.findAll {
+            it.isFile() && !excluded.contains(it) && !it.name.startsWith('minecraft-merged')
+        }
+        def cache = new File(gradle.gradleUserHomeDir, 'caches/fabric-loom')
+        classpath += new File(cache, "${minecraft_version}/minecraft-client.jar")
+        def info = new groovy.json.JsonSlurper().parse(new File(cache, "${minecraft_version}/mojang_minecraft_info.json"))
+        def api = configurations.compileClasspath.resolvedConfiguration.resolvedArtifacts.find {
+            it.moduleVersion.id.group == 'net.fabricmc.fabric-api' && it.name == 'fabric-api'
+        }.file
+        output.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+                classpath: classpath.collect { it.absolutePath },
+                assets: new File(cache, 'assets').absolutePath,
+                assetIndex: "${minecraft_version}-${info.assetIndex.id}",
+                minecraftVersion: minecraft_version,
+                neoforgeVersion: neoforge_version,
+                mod: tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
+                neoforgeMod: neoForgeProject.tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
+                probe: tasks.named('dedicatedTestJar').get().archiveFile.get().asFile.absolutePath,
+                fabricApi: api.absolutePath
+        ]))
+    }
+}
