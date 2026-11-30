@@ -1,7 +1,9 @@
 package radio.spacia.client.radio;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -9,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -24,6 +27,7 @@ import radio.spacia.protocol.PlaybackStatus;
 import radio.spacia.radio.SpeakerChannel;
 import radio.spacia.radio.WallSpeakerBlock;
 import radio.spacia.integration.client.RadioStreamClient;
+import radio.spacia.client.audio.ClientRadioSettings;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 public final class RadioScreen extends Screen {
@@ -91,6 +95,7 @@ public final class RadioScreen extends Screen {
             if (publicTab ? row.isPublic() : row.mine()) visible.add(row);
             if (row.id().equals(station)) selectedName = row.name();
         }
+        visible.sort(Comparator.comparing(row -> !ClientRadioSettings.isFavourite(row.id())));
         selectedName = font.plainSubstrByWidth(selectedName, panelWidth);
         playbackStatus = null;
         rows = Math.clamp(Math.max(mineCount, publicCount), 2, Math.clamp((height - 182) / 22, 2, 6));
@@ -158,8 +163,17 @@ public final class RadioScreen extends Screen {
             var row = visible.get(page * rows + i);
             var choose = addRenderableWidget(Button.builder(Component.literal(row.name()), button -> {
                 station = row.id(); apply();
-            }).bounds(left, top + 122 + i * 22, panelWidth, 20).build());
+            }).bounds(left, top + 122 + i * 22, panelWidth - 24, 20).build());
             choose.active = data.editable() && !row.id().equals(station);
+            boolean favourite = ClientRadioSettings.isFavourite(row.id());
+            var action = Component.translatable(favourite ? "spatial_radio.unfavourite" : "spatial_radio.favourite", row.name());
+            addRenderableWidget(Button.builder(Component.literal(favourite ? "★" : "☆"), button -> {
+                ClientRadioSettings.setFavourite(row.id(), !favourite);
+                try { ClientRadioSettings.save(); }
+                catch (IOException failure) { org.slf4j.LoggerFactory.getLogger("Spatial Radio").warn("Could not save personal radio settings", failure); }
+                rebuildWidgets();
+            }).bounds(left + panelWidth - 20, top + 122 + i * 22, 20, 20)
+                    .tooltip(Tooltip.create(action)).createNarration(ignored -> action.copy()).build());
         }
         if (pages > 1) {
             var previous = addRenderableWidget(Button.builder(Component.literal("<"), button -> { page--; rebuildWidgets(); })

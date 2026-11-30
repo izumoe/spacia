@@ -11,6 +11,8 @@
   "block.spatial_radio.hifi_speaker": "Hi-fi speaker",
   "item.spatial_radio.speaker_grille": "Speaker grille",
   "spatial_radio.my_stations": "My stations",
+  "spatial_radio.favourite": "Favourite %s",
+  "spatial_radio.unfavourite": "Unfavourite %s",
   "spatial_radio.public": "Public",
   "spatial_radio.private": "Private",
   "spatial_radio.new_station": "New station",

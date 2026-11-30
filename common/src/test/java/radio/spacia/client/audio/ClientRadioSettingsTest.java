@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,7 +34,9 @@ class ClientRadioSettingsTest {
         ClientRadioSettings.save();
         var saved = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
         assertEquals(37, saved.get("volume").getAsInt());
-        assertEquals(1, saved.size(), "Server settings must not enter the personal settings file");
+        assertEquals(2, saved.size(), "Only personal settings must enter the settings file");
+        assertFalse(saved.has("range"));
+        assertEquals(0, saved.getAsJsonArray("favourites").size());
         ClientRadioSettings.setVolume(0);
         ClientRadioSettings.initialize(file);
         assertEquals(37, ClientRadioSettings.volume());
@@ -89,5 +92,95 @@ class ClientRadioSettingsTest {
         assertEquals(100, ClientRadioSettings.volume());
         assertThrows(IOException.class, ClientRadioSettings::save);
         assertTrue(Files.isDirectory(directory), "Failed saves must not replace directories");
+    }
+
+    @Test void favouritesPersistOnceAndCanBeRemovedWithoutChangingVolumeOrRange() throws IOException {
+        var file = directory.resolve("client.json");
+        var first = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var second = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        ClientRadioSettings.initialize(file);
+        ClientRadioSettings.setVolume(37);
+        ClientRadioSettings.setRange(96);
+        ClientRadioSettings.setFavourite(first, true);
+        ClientRadioSettings.setFavourite(first, true);
+        ClientRadioSettings.setFavourite(second, true);
+        ClientRadioSettings.setFavourite(second, false);
+        ClientRadioSettings.save();
+        var saved = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        assertEquals(1, saved.getAsJsonArray("favourites").size());
+        assertEquals(first.toString(), saved.getAsJsonArray("favourites").get(0).getAsString());
+        ClientRadioSettings.setFavourite(first, false);
+        ClientRadioSettings.initialize(file);
+        assertTrue(ClientRadioSettings.isFavourite(first));
+        assertFalse(ClientRadioSettings.isFavourite(second));
+        assertEquals(37, ClientRadioSettings.volume());
+        assertEquals(96, ClientRadioSettings.range());
+        ClientRadioSettings.setFavourite(first, false);
+        ClientRadioSettings.save();
+        ClientRadioSettings.initialize(file);
+        assertFalse(ClientRadioSettings.isFavourite(first));
+    }
+
+    @Test void loadingResetsFavouritesAndReadsThemIndependentlyOfInvalidVolume() throws IOException {
+        var file = directory.resolve("client.json");
+        var station = UUID.fromString("01234567-89ab-cdef-0123-456789abcdef");
+        ClientRadioSettings.initialize(file);
+        ClientRadioSettings.setFavourite(station, true);
+        ClientRadioSettings.initialize(file);
+        assertFalse(ClientRadioSettings.isFavourite(station));
+        Files.writeString(file, "{\"volume\":\"invalid\",\"favourites\":[\"" + station + "\"]}");
+        ClientRadioSettings.initialize(file);
+        assertEquals(100, ClientRadioSettings.volume());
+        assertTrue(ClientRadioSettings.isFavourite(station));
+        Files.writeString(file, "{\"volume\":1e999999999999,\"favourites\":[\"" + station + "\"]}");
+        ClientRadioSettings.initialize(file);
+        assertEquals(100, ClientRadioSettings.volume());
+        assertTrue(ClientRadioSettings.isFavourite(station));
+    }
+
+    @Test void invalidFavouritesNeverDiscardValidPersonalSettings() throws IOException {
+        var file = directory.resolve("client.json");
+        var station = UUID.fromString("01234567-89ab-cdef-0123-456789abcdef");
+        for (var favourites : new String[]{"null", "true", "12", "{}", "\"invalid\"", "[]",
+                "[null,true,12,{},[],\"bad\",\"1-1-1-1-1\"]"}) {
+            Files.writeString(file, "{\"volume\":23,\"favourites\":" + favourites + "}");
+            ClientRadioSettings.initialize(file);
+            assertEquals(23, ClientRadioSettings.volume(), favourites);
+            assertFalse(ClientRadioSettings.isFavourite(station), favourites);
+        }
+        Files.writeString(file, "{\"volume\":23,\"favourites\":[null,\"bad\",\"" + station.toString().toUpperCase()
+                + "\",\"" + station + "\",false]}");
+        ClientRadioSettings.initialize(file);
+        assertTrue(ClientRadioSettings.isFavourite(station));
+        ClientRadioSettings.save();
+        assertEquals(1, JsonParser.parseString(Files.readString(file)).getAsJsonObject().getAsJsonArray("favourites").size());
+    }
+
+    @Test void largerFavouriteCollectionsRoundTripAndOversizedFilesLeaveDefaults() throws IOException {
+        var file = directory.resolve("client.json");
+        ClientRadioSettings.initialize(file);
+        ClientRadioSettings.setVolume(41);
+        for (int i = 0; i < 1000; i++) ClientRadioSettings.setFavourite(new UUID(0, i), true);
+        ClientRadioSettings.save();
+        assertTrue(Files.size(file) > 4096);
+        ClientRadioSettings.initialize(file);
+        assertEquals(41, ClientRadioSettings.volume());
+        for (int i = 0; i < 1000; i++) assertTrue(ClientRadioSettings.isFavourite(new UUID(0, i)), "Station " + i);
+        Files.writeString(file, "{\"volume\":1,\"favourites\":[\"" + new UUID(0, 0) + "\"],\"padding\":\""
+                + " ".repeat(1024 * 1024) + "\"}");
+        ClientRadioSettings.initialize(file);
+        assertEquals(100, ClientRadioSettings.volume());
+        assertFalse(ClientRadioSettings.isFavourite(new UUID(0, 0)));
+    }
+
+    @Test void oversizeSavesFailWithoutReplacingPreviouslySavedSettings() throws IOException {
+        var file = directory.resolve("client.json");
+        ClientRadioSettings.initialize(file);
+        ClientRadioSettings.setVolume(31);
+        ClientRadioSettings.save();
+        var original = Files.readString(file);
+        for (int i = 0; i < 30000; i++) ClientRadioSettings.setFavourite(new UUID(0, i), true);
+        assertThrows(IOException.class, ClientRadioSettings::save);
+        assertEquals(original, Files.readString(file));
     }
 }
