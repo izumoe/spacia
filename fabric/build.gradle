@@ -65,7 +65,6 @@ fabricApi {
 }
 
 tasks.matching { it.name == 'runClientGameTest' }.configureEach {
-    systemProperty('spatialradio.port', '0')
     doLast {
         def log = layout.buildDirectory.file('run/clientGameTest/logs/latest.log').get().asFile
         def output = log.text

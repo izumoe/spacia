@@ -1,5 +1,11 @@
 # Development changelog
 
+## Shared server port
+
+- Default dedicated-server audio to the configured Minecraft port number over UDP, alongside TCP gameplay. Keep the explicit audio-port override.
+- Use a free loopback UDP port in singleplayer and test it without a forced port override.
+- Verify shared-port playback and reconnects on packaged Fabric and NeoForge servers with two clients; document crafting unlocks and give commands.
+
 ## GitHub CI
 
 - Build both loaders, run tests and verify packaged native loading on Linux x64, Windows x64 and macOS arm64.

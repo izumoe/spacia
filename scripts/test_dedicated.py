@@ -123,7 +123,7 @@ def main():
     else:
         server_args = [f"@libraries/net/neoforged/neoforge/{launch['neoforgeVersion']}/unix_args.txt"]
     server_log = (run / "server.log").open("w")
-    server = subprocess.Popen([str(JAVA), *JVM_OPTIONS, "-Dspatialradio.port=0", "-Xmx2G", *server_args, "nogui"],
+    server = subprocess.Popen([str(JAVA), *JVM_OPTIONS, "-Xmx2G", *server_args, "nogui"],
                               cwd=directory, stdin=subprocess.PIPE, stdout=server_log, stderr=subprocess.STDOUT, text=True)
     processes = [("server", server)]
     clients = []
@@ -172,6 +172,8 @@ def main():
         second.command("close", processes)
         baseline = [client.read().get("nonsilentReads", 0) for client in clients]
         wait_for("two speakers playing nonzero decoded PCM on both clients", lambda: both_audio(2, baseline), processes)
+        assert all(client.read()["mediaPort"] == port for client in clients), "Audio did not use the configured Minecraft server port"
+        marker(f"Minecraft TCP and radio UDP share port {port}")
         marker("private station audible to both players, hidden from other player's picker; two shared speakers play real PCM")
 
         first.command("open", processes, pos=[2, 101, 0])
@@ -214,7 +216,7 @@ def main():
         baseline = [client.read().get("nonsilentReads", 0) for client in clients]
         wait_for("rejoined listener gets fresh playback", lambda: both_audio(3, baseline), processes)
         marker("player disconnect releases audio and rejoining restores all speakers while other listener continues")
-        result = {"loader": args.loader, "stream": args.stream_url, "clients": [client.read() for client in clients]}
+        result = {"loader": args.loader, "stream": args.stream_url, "gamePort": port, "clients": [client.read() for client in clients]}
         (run / "passed.json").write_text(json.dumps(result, indent=2))
         print(f"Dedicated playback test passed: {run / 'passed.json'}", flush=True)
     finally:

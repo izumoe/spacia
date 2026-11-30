@@ -26,10 +26,11 @@ python3 scripts/test_dedicated.py --loader fabric \
 
 Use `--skip-build` only when jars and launch metadata match the source. These commands use live public streams, so availability affects the result. Deterministic codec/HTTP/transport tests remain in `:common:test`.
 
-Each run creates fresh worlds and client profiles under `build/dedicated/runs`. Minecraft's TCP listener binds loopback in offline mode; media uses an ephemeral UDP port with game-issued capabilities. Personal launcher profiles and development saves are untouched. Clients use names RadioTest1 and RadioTest2. Logs, status snapshots and a successful `passed.json` remain in the run directory; processes stop on success or failure.
+Each run creates fresh worlds and client profiles under `build/dedicated/runs`. Minecraft's TCP listener binds loopback in offline mode on a randomly chosen port. Audio uses the same port number over UDP with game-issued capabilities, without a port override. Personal launcher profiles and development saves are untouched. Clients use names RadioTest1 and RadioTest2. Logs, status snapshots and a successful `passed.json` remain in the run directory; processes stop on success or failure.
 
 The checks cover:
 
+- Actual native audio connections using the configured Minecraft port number while both TCP clients remain connected.
 - Both clients hearing a private station that stays hidden from the other owner's picker.
 - Linked speakers sharing power while retaining individual volume.
 - Another owner selecting the public station without receiving its source URL.

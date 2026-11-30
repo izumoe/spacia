@@ -16,6 +16,8 @@ The per-session origin cache is capped at 1 MiB, with a 500 ms track/subscriber 
 
 ## Trust and lifecycle
 
+Dedicated servers bind radio UDP to the Minecraft server's configured TCP port number by default. The protocols use separate sockets, so hosting/firewall rules must allow both TCP and UDP. The existing `spatialradio.port` property overrides this selection. Singleplayer binds loopback on a free UDP port. Dedicated tests verify the real client media endpoint matches the active game port, and integrated-world tests exercise the singleplayer default without forcing a test port.
+
 The native server generates an ephemeral self-signed certificate. Its SHA-256 fingerprint travels over the Minecraft bootstrap payload and is installed as the native client's pin. Verification is never disabled. This trust requires an authenticated, trustworthy game connection. Capabilities are carried in the native request query; exception diagnostics redact the token before exposure, and the bridge does not enable native request tracing.
 
 Native handle shutdown, coroutine cancellation, capability expiry, server closure and client closure are explicit. Automatic native reconnect is disabled because a consumed capability cannot safely be replayed; reconnect requires a fresh capability from the game session.

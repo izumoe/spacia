@@ -50,8 +50,9 @@ public final class RadioStreamServer implements AutoCloseable {
     private volatile boolean closed;
 
     private RadioStreamServer(MinecraftServer server) {
-        String bind = server.isDedicatedServer() ? "0.0.0.0" : "127.0.0.1";
-        bindAddress = new InetSocketAddress(bind, Integer.getInteger("spatialradio.port", 25566));
+        boolean dedicated = server.isDedicatedServer();
+        String bind = dedicated ? "0.0.0.0" : "127.0.0.1";
+        bindAddress = new InetSocketAddress(bind, Integer.getInteger("spatialradio.port", dedicated ? server.getPort() : 0));
     }
 
     public static RadioStreamServer get(MinecraftServer server) {

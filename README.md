@@ -23,6 +23,16 @@ Run the corresponding `runServer` task for a dedicated development server. Fabri
 
 Craft a radio or speaker, or find it in Functional Blocks. Place it and right-click to choose a station, switch power or adjust volume. Add a station with its name and direct MP3 or AAC stream URL.
 
+Pick up a note block to unlock the radio and speaker recipes; an iron ingot unlocks the stand. With cheats or operator permission, you can also use:
+
+```text
+/give @s spatial_radio:radio
+/give @s spatial_radio:multiroom_speaker
+/give @s spatial_radio:bookshelf_speaker
+/give @s spatial_radio:floorstanding_speaker
+/give @s spatial_radio:speaker_stand
+```
+
 Private stations can only be selected by their owner; public stations appear in everyone's picker. Nearby players can hear either. Station edits and radio controls belong to their owner, and settings save with the world.
 
 Choose **Link speakers** to create or join a group. Station and power are shared; each speaker keeps its own volume. **Unlink** keeps its current settings.
@@ -46,7 +56,7 @@ In a world with commands enabled:
 
 The tone and command stream anchor at your position. Stream commands require gamemaster permission and expire after roughly five minutes.
 
-The server opens UDP port 25566 when the first stream starts. Dedicated-server clients need access to that UDP port. `-Dspatialradio.port=...` changes the port; `-Dspatialradio.host=...` sets an advertised host when it differs from the Minecraft connection host. Singleplayer binds the relay to loopback.
+Dedicated servers use the Minecraft server's port number for audio too: gameplay uses TCP and radio uses UDP. Open or forward both protocols. For example, `server-port=35565` uses TCP and UDP 35565. `-Dspatialradio.port=...` overrides the audio port; `-Dspatialradio.host=...` sets an advertised host when it differs from the Minecraft connection host. Singleplayer chooses a free loopback UDP port automatically.
 
 Gameplay shares one server ingest per saved station and one client subscription, decoder and playback clock per station. It supports four active gameplay stations, 32 nearby speakers per client and 64 total listener/speaker pairs. Streams idle for ten seconds before stopping; active gameplay leases renew automatically. Dropped media connections retry automatically while the station remains eligible. Direct public HTTP(S) MP3 and AAC/ADTS streams are supported, including AAC-LC, HE-AAC and HE-AACv2 with mono/stereo output at 8 to 48 kHz. Playlists, HLS, MP4 files and private-network streams are unsupported.
 

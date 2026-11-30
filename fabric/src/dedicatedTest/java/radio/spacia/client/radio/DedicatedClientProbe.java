@@ -40,6 +40,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
     private static final AtomicLong NONSILENT_READS = new AtomicLong();
     private static final AtomicLong MEDIA_CONNECTIONS = new AtomicLong();
     private static volatile MoqAudioClient media;
+    private static volatile int mediaPort;
     private final ArrayList<PcmSound> sounds = new ArrayList<>();
     private final Path directory = Path.of(System.getProperty("spatialradio.test.directory"));
     private final String address = System.getProperty("spatialradio.test.server");
@@ -66,8 +67,9 @@ public final class DedicatedClientProbe implements ClientModInitializer {
         }
     }
 
-    public static void recordConnection(MoqAudioClient connection) {
+    public static void recordConnection(MoqAudioClient connection, int port) {
         media = connection;
+        mediaPort = port;
         MEDIA_CONNECTIONS.incrementAndGet();
     }
 
@@ -166,6 +168,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
         status.addProperty("pcmReads", PCM_READS.get());
         status.addProperty("nonsilentReads", NONSILENT_READS.get());
         status.addProperty("mediaConnections", MEDIA_CONNECTIONS.get());
+        status.addProperty("mediaPort", mediaPort);
         status.addProperty("musicGain", SpatialAudio.musicGain());
         status.addProperty("screen", client.gui.screen() == null ? "" : client.gui.screen().getClass().getSimpleName());
         if (error != null) status.addProperty("error", error);
