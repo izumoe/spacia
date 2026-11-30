@@ -1,0 +1,93 @@
+package radio.spacia.client.audio;
+
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.AbstractSoundInstance;
+import net.minecraft.client.resources.sounds.Sound;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.resources.sounds.TickableSoundInstance;
+import net.minecraft.client.sounds.AudioStream;
+import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.client.sounds.WeighedSoundEvents;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.valueproviders.ConstantFloat;
+import net.minecraft.world.phys.Vec3;
+
+/** A stationary source whose PCM stream shares Minecraft's channel lifecycle. */
+public final class PcmSound extends AbstractSoundInstance implements TickableSoundInstance {
+    private static final Identifier ID = Identifier.fromNamespaceAndPath("spatial_radio", "pcm");
+    private final Object level;
+    private final Vec3 position;
+    private final CompletableFuture<AudioStream> stream;
+    private volatile boolean stopped;
+
+    PcmSound(Vec3 position, CompletableFuture<AudioStream> stream) {
+        super(ID, SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
+        this.level = Minecraft.getInstance().level;
+        this.position = position;
+        this.stream = stream;
+        this.x = position.x;
+        this.y = position.y;
+        this.z = position.z;
+        this.attenuation = Attenuation.NONE;
+        this.sound = new Sound(ID, ConstantFloat.of(1), ConstantFloat.of(1), 1, Sound.Type.FILE, true, false, 48);
+        this.soundEvent = new WeighedSoundEvents(ID, null);
+        this.soundEvent.addSound(this.sound);
+        stream.thenAccept(audio -> {
+            if (stopped) close(audio);
+        });
+        tick();
+    }
+
+    @Override
+    public WeighedSoundEvents getOrResolve(SoundManager manager) {
+        return soundEvent;
+    }
+
+    // Loader sound extensions dispatch these methods from their vanilla stream hook.
+    public CompletableFuture<AudioStream> getStream(net.minecraft.client.sounds.SoundBufferLibrary library, Sound sound, boolean looping) {
+        return stream;
+    }
+
+    public CompletableFuture<AudioStream> getAudioStream(net.minecraft.client.sounds.SoundBufferLibrary library, Identifier path, boolean looping) {
+        return stream;
+    }
+
+    @Override
+    public void tick() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.level != level) {
+            stopPlayback();
+            return;
+        }
+        Vec3 listener = minecraft.gameRenderer.mainCamera().position();
+        volume = DistanceAttenuation.gain(listener.distanceTo(position), 48) * 0.5f;
+    }
+
+    @Override
+    public boolean canStartSilent() {
+        return true;
+    }
+
+    @Override
+    public boolean isStopped() {
+        return stopped || stream.isDone() && stream.getNow(null) instanceof PcmAudioStream pcm && pcm.isClosed();
+    }
+
+    public void stopPlayback() {
+        if (stopped) return;
+        stopped = true;
+        stream.thenAccept(PcmSound::close);
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.execute(() -> minecraft.getSoundManager().stop(this));
+    }
+
+    private static void close(AudioStream audio) {
+        try {
+            audio.close();
+        } catch (java.io.IOException exception) {
+            org.slf4j.LoggerFactory.getLogger("Spatial Radio").warn("Failed to close PCM audio", exception);
+        }
+    }
+}
