@@ -18,6 +18,7 @@ import org.apache.hc.client5.http.impl.io.ManagedHttpClientConnectionFactory;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.config.Http1Config;
+import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
 
 /** One cancellable stream; DNS policy is applied inside the actual connection resolver. */
@@ -58,10 +59,13 @@ public final class SecureHttpStream implements AutoCloseable {
     public InputStream open(URI uri) throws IOException {
         try { return openValidated(uri); }
         catch (IOException | RuntimeException e) {
-            var current = response;
-            if (current != null) {
-                var pending = request; if (pending != null) pending.cancel();
-                try { current.close(); } catch (IOException ignored) { } response = null;
+            synchronized (this) {
+                var current = response;
+                if (current != null) {
+                    var pending = request; if (pending != null) pending.cancel();
+                    try { current.close(); } catch (IOException ignored) { } response = null;
+                }
+                if (closed) throw new IOException("Ingest is closed");
             }
             throw e;
         }
@@ -102,10 +106,12 @@ public final class SecureHttpStream implements AutoCloseable {
         }
         throw new IOException("Too many upstream redirects");
     }
-    @Override public void close() throws IOException {
+    @Override public synchronized void close() throws IOException {
+        if (closed) return;
         closed = true;
-        var current = request; if (current != null) current.cancel();
-        client.close();
+        // Shutdown must finish before cancellation releases its lease back to the pool.
+        try { client.close(CloseMode.IMMEDIATE); }
+        finally { var current = request; if (current != null) current.cancel(); }
     }
     /** Allows bursts up to 256 KiB, then bounds sustained upstream input to 1 MiB/s. */
     private static final class RateLimitedInputStream extends FilterInputStream {

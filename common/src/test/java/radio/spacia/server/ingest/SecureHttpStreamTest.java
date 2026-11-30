@@ -7,6 +7,51 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SecureHttpStreamTest {
+    @Test void cancellationDoesNotWaitForAnInProgressDnsCheck() throws Exception {
+        var resolving = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/audio", exchange -> { exchange.sendResponseHeaders(200, -1); exchange.close(); });
+        server.start();
+        try (var source = new SecureHttpStream(address -> {
+                 resolving.countDown();
+                 try { assertTrue(release.await(5, java.util.concurrent.TimeUnit.SECONDS)); }
+                 catch (InterruptedException error) { Thread.currentThread().interrupt(); throw new AssertionError(error); }
+                 return true;
+             }); var callers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            try {
+                var opening = callers.submit(() -> assertThrows(java.io.IOException.class, () -> source.open(uri(server, "/audio"))));
+                assertTrue(resolving.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                var closing = callers.submit(() -> { source.close(); return null; });
+                closing.get(1, java.util.concurrent.TimeUnit.SECONDS);
+                release.countDown();
+                opening.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            } finally { release.countDown(); }
+        } finally { server.stop(0); }
+    }
+
+    @Test void concurrentCloseCancelsARealHttpRequestWithoutRacingPoolShutdown() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/audio", exchange -> {
+            exchange.sendResponseHeaders(200, 1);
+            exchange.getResponseBody().write(1); exchange.close();
+        });
+        server.start();
+        try (var callers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            for (int attempt = 0; attempt < 300; attempt++) {
+                try (var source = new SecureHttpStream(address -> true)) {
+                    source.open(uri(server, "/audio"));
+                    var start = new java.util.concurrent.CyclicBarrier(2);
+                    var first = callers.submit(() -> { start.await(); source.close(); return null; });
+                    var second = callers.submit(() -> { start.await(); source.close(); return null; });
+                    first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    second.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    assertThrows(java.io.IOException.class, () -> source.open(uri(server, "/audio")));
+                }
+            }
+        } finally { server.stop(0); }
+    }
+
     @Test void productionPolicyBlocksLoopbackBeforeConnecting() throws Exception {
         try (var source = new SecureHttpStream()) {
             assertThrows(java.io.IOException.class, () -> source.open(URI.create("http://127.0.0.1:1/live")));

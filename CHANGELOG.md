@@ -1,5 +1,10 @@
 # Development changelog
 
+## Ingest cancellation
+
+- Serialize HTTP shutdown and close the connection pool before cancelling a request, preventing concurrent cleanup from releasing a lease into a closing pool.
+- Report cancelled opens as I/O failures and cover concurrent closes and cancellation during DNS checks with real HTTP tests.
+
 ## Stereo pairs and wall speakers
 
 - Add Mono, Left and Right controls per speaker. Linked speakers retain their own channel and volume.
