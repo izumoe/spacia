@@ -54,3 +54,12 @@ configurations.mediaLibraries.resolvedConfiguration.resolvedArtifacts.each { art
     if (artifact.classifier) coordinate += ":${artifact.classifier}"
     dependencies.add('include', coordinate) { transitive = false }
 }
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'spatial_radio_test'
+        enableGameTests = false
+        enableClientGameTests = true
+    }
+}

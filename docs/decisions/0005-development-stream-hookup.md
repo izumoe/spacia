@@ -1,6 +1,6 @@
 # 0005: Connect the prototypes with development commands
 
-Status: integrated prototype; in-world acceptance checks pending
+Status: integrated prototype; automated Fabric world smoke verified
 
 Use `/spatialradio stream <url>` on the game server to start one operator-controlled stream anchored at the requesting player's position. The game connection carries a private bootstrap payload containing the UDP endpoint, native certificate fingerprint, station identifier and single-use capability. The client performs the moq-lite connection and Opus decoding on a worker; it never receives the upstream URL. `/spatialradio streamstop` cancels the stream.
 
@@ -12,4 +12,6 @@ This intentionally precedes radio blocks and listener tracking. It does not esta
 
 Evidence: the combined test fetches an actual local chunked HTTP MP3 response, encodes it, sends frames through native moq-lite, decodes them and checks the bounded PCM output. Separate tests exercise real UDP loss/delay and transport authorization. Both development clients and the NeoForge dedicated server start on macOS arm64. The artifact checker also loads Opus and starts a moq-lite endpoint in an independent JVM using only each distributable jar and its embedded dependencies.
 
-Packaged loader installation and the complete in-world command flow still need manual checks. The available UI automation cannot select the Java game window. These checks include walking around the source, volume/pause behavior, world and device changes, repeated start/stop and Sound Physics acoustics. They remain acceptance gates, alongside longer memory measurements and Linux/Windows execution.
+The Fabric client game test now creates an integrated world and optionally runs the actual stream and streamstop commands against a public MP3 station. Live playback, wool blocking, reopening and music recovery pass with and without Sound Physics Remastered 1.5.4. This exercises the game-session bootstrap and native media path inside Minecraft; no UI automation is required.
+
+Subjective listening, volume/pause behavior, world and device changes, repeated start/stop, NeoForge world behavior and packaged loader installation still need manual checks. They remain acceptance gates, alongside longer memory measurements and Linux/Windows execution. See [block occlusion](0006-block-occlusion.md) for the acoustics contract and test coverage.

@@ -32,6 +32,8 @@ In a world with commands enabled:
 
 The tone and stream each anchor at your position when started. Walk away to test the fade over 48 blocks. The stream commands require gamemaster permission, and volume follows Minecraft's Blocks and master volume settings. Background music fades down while a radio is audible and returns as you move away or stop playback; the saved Music slider stays unchanged.
 
+Walls lower and muffle the radio. A solid wool barrier silences it, including wool behind other blocks. Openings and partial block shapes let sound through. Changes fade smoothly as you move or edit the wall. Optional Sound Physics Remastered handles environmental acoustics when enabled; the wool rule still applies.
+
 The server opens UDP port 25566 when the first stream starts. Dedicated-server clients need access to that UDP port. `-Dspatialradio.port=...` changes the port; `-Dspatialradio.host=...` sets an advertised host when it differs from the Minecraft connection host. Singleplayer binds the relay to loopback.
 
 Each player can start one stream, with four active streams per server. A development session expires after roughly five minutes; run the stream command again for a fresh capability. There is no automatic media reconnect yet. Only direct public HTTP(S) MP3 streams are accepted; playlists, HLS and private-network streams are unsupported.
@@ -40,7 +42,9 @@ Each player can start one stream, with four active streams per server. A develop
 
 The deterministic suite covers PCM behavior, codec round trips, HTTP restrictions and cancellation, real moq-lite authorization and packet loss, and the complete HTTP-to-decoded-PCM path. The optional `SPATIAL_RADIO_LIVE_SMOKE=true ./gradlew :common:test --tests '*LiveIngestTest' --rerun-tasks` fetches and encodes a short live stream and discards its output.
 
-Both development clients and the NeoForge dedicated server start on macOS arm64. Fabric also starts with Sound Physics Remastered 1.5.4. In-world listening, reload/device switching, runtime acoustics, packaged loader installation and mixed-loader multiplayer still need manual checks. Linux and Windows execution is configured in CI but has not been run from this workspace. The moq-lite binding has no macOS Intel binary.
+Run `./gradlew :fabric:runClientGameTest` to create an integrated world, play a tone through Minecraft's sound engine, build wool and stone walls, remove them, and check occlusion, music recovery and sound cleanup. `SPATIAL_RADIO_LIVE_SMOKE=true ./gradlew :fabric:runClientGameTest` also exercises the actual stream command with the public station above, including wool blocking and playback recovery. The game opens and closes automatically; its temporary world and screenshot live under `fabric/build/run/clientGameTest`.
+
+Both development clients and the NeoForge dedicated server start on macOS arm64. Fabric world checks pass with and without Sound Physics Remastered 1.5.4, including the live stream path. Tests verify block geometry and filtered PCM, but subjective listening, reload/device switching, NeoForge world acoustics, packaged loader installation and mixed-loader multiplayer still need manual checks. The Fabric game-test launcher emits upstream development warnings, including unavailable Realms authentication. Linux and Windows execution is configured in CI but has not been run from this workspace. The moq-lite binding has no macOS Intel binary.
 
 Shared Java code lives in `common`. A small Kotlin bridge wraps the coroutine-based moq-lite binding. Loader-specific hooks live in `fabric` and `neoforge`. See the [implementation plan](docs/implementation-plan.md) and [architecture decisions](docs/decisions/0001-multiloader.md).
 

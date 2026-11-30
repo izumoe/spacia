@@ -1,5 +1,13 @@
 # Development changelog
 
+## Block occlusion
+
+- Muffle radio audio through ordinary blocks with a per-source low-pass filter and smooth transitions.
+- Silence paths blocked by wool, including wool behind stone; openings and actual partial block shapes leak sound.
+- Delegate environmental acoustics to optional Sound Physics Remastered while preserving wool silencing.
+- Add real Minecraft geometry and PCM tests, plus an automated Fabric world check for walls, music recovery and source cleanup.
+- Exercise live HTTP-to-moq-lite playback and wool blocking in the integrated world, with and without Sound Physics Remastered 1.5.4. Subjective listening remains a manual check.
+
 ## Music ducking
 
 - Fade background music according to the loudest audible radio, down to 20% near a full-volume source.
