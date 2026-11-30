@@ -7,7 +7,7 @@ Play live internet radio in Minecraft 26.3 on Fabric and NeoForge through placea
 - Radios and speakers: Craft a radio, bookshelf speaker (with an optional stand), floorstanding speaker, or omnidirectional multiroom speaker.
 - Saved stations: Add direct public MP3 or AAC stream URLs as private or public stations (note that playlists, HLS, and MP4 files are unsupported).
 - Multiroom linking: Group speakers across rooms to sync music.
-- Room-aware audio: Sound goes where you point, is muffled behind a wall, stops completely behind wool, and can duck Minecraft's music automatically. Works with Sound Physics Remastered.
+- Room-aware audio: Speakers do directional audio "properly", audio is muffled behind a wall and stops completely behind wool. Also works with Sound Physics Remastered.
 
 Requires Fabric API on Fabric. Supports Windows (x64), Linux (x64), and Apple Silicon macOS (Intel Macs are unsupported).
 
