@@ -1,12 +1,24 @@
 name: build
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: build (${{ matrix.os }})
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -16,6 +28,36 @@ jobs:
           java-version: '25'
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew build
+        with:
+          cache-provider: basic
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - name: Build both loaders and run tests
+        run: ./gradlew build --stacktrace --max-workers=2
         shell: bash
-      - run: python scripts/verify_artifacts.py
+      - name: Verify packaged dependencies and native loading
+        run: python scripts/verify_artifacts.py
+      - name: Install headless graphics
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libasound2t64
+      - name: Run client game tests
+        if: runner.os == 'Linux'
+        env:
+          ALSOFT_DRIVERS: 'null'
+          LIBGL_ALWAYS_SOFTWARE: 'true'
+        run: xvfb-run -a ./gradlew :fabric:runClientGameTest --stacktrace --max-workers=2
+      - name: Upload test reports and game logs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-reports-${{ matrix.os }}
+          retention-days: 7
+          path: |
+            common/build/reports/tests/
+            common/build/test-results/
+            fabric/build/run/clientGameTest/logs/
+            fabric/build/run/clientGameTest/screenshots/
+            fabric/build/run/clientGameTest/crash-reports/
