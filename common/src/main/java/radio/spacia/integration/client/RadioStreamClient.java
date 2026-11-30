@@ -27,6 +27,8 @@ import radio.spacia.protocol.RadioVoice;
 import radio.spacia.protocol.RadioAudioSettings;
 import radio.spacia.protocol.PlaybackStatus;
 import radio.spacia.protocol.StationStatus;
+import radio.spacia.protocol.StationNowPlaying;
+import radio.spacia.client.radio.NowPlaying;
 import radio.spacia.client.audio.ClientRadioSettings;
 import radio.spacia.radio.SpeakerChannel;
 import radio.spacia.protocol.StationPlayback;
@@ -45,6 +47,7 @@ public final class RadioStreamClient {
     private static final Map<UUID, Voice> VOICES = new HashMap<>();
     private static final Set<UUID> GAME_STATIONS = new HashSet<>();
     private static final Map<UUID, PlaybackStatus> STATUSES = new HashMap<>();
+    private static final NowPlaying NOW_PLAYING = new NowPlaying();
     private static int maxStations = 4;
     private static UUID debugStation;
     private static Consumer<CustomPacketPayload> sender;
@@ -57,7 +60,35 @@ public final class RadioStreamClient {
     }
 
     public static void accept(StationStatus status) {
-        if (Minecraft.getInstance().level != null && hasVoices(status.station())) STATUSES.put(status.station(), status.status());
+        if (Minecraft.getInstance().level != null && hasVoices(status.station())) {
+            STATUSES.put(status.station(), status.status());
+            if (status.status() == PlaybackStatus.UNAVAILABLE || status.status() == PlaybackStatus.RECONNECTING) NOW_PLAYING.remove(status.station());
+        }
+    }
+
+    public static void accept(StationNowPlaying metadata) {
+        var minecraft = Minecraft.getInstance();
+        var session = STATIONS.get(metadata.station());
+        if (session == null || session.cancelled || session.level != minecraft.level || session.player != minecraft.player) return;
+        session.title = metadata.title();
+        if (metadata.title().isEmpty()) NOW_PLAYING.remove(metadata.station());
+    }
+
+    public static NowPlaying nowPlaying() { return NOW_PLAYING; }
+
+    public static void tickNowPlaying(boolean itemNameVisible) {
+        var minecraft = Minecraft.getInstance();
+        NOW_PLAYING.beginTick();
+        for (var voice : VOICES.values()) {
+            UUID station = voice.definition.station();
+            var session = STATIONS.get(station);
+            var upstream = STATUSES.get(station);
+            if (session == null || session.cancelled || session.level != minecraft.level || session.player != minecraft.player
+                    || upstream == PlaybackStatus.UNAVAILABLE || upstream == PlaybackStatus.RECONNECTING
+                    || voice.sound == null || !minecraft.getSoundManager().isActive(voice.sound)) continue;
+            NOW_PLAYING.hear(station, session.title, voice.sound.audibility());
+        }
+        NOW_PLAYING.tick((int)(120 * minecraft.options.notificationDisplayTime().get()), itemNameVisible);
     }
 
     public static PlaybackStatus status(UUID radio, UUID station, boolean powered) {
@@ -141,7 +172,10 @@ public final class RadioStreamClient {
             var entry = iterator.next(); var voice = entry.getValue();
             if (voice.level != minecraft.level || voice.player != minecraft.player) {
                 voice.stop(); iterator.remove();
-                if (!hasVoices(voice.definition.station())) STATUSES.remove(voice.definition.station());
+                if (!hasVoices(voice.definition.station())) {
+                    STATUSES.remove(voice.definition.station());
+                    NOW_PLAYING.remove(voice.definition.station());
+                }
                 if (entry.getKey().equals(DEBUG)) debugStation = null;
             }
         }
@@ -191,7 +225,7 @@ public final class RadioStreamClient {
         VOICES.values().forEach(Voice::stop); VOICES.clear();
         STATIONS.values().forEach(Session::cancel); STATIONS.clear();
         GAME_STATIONS.clear(); debugStation = null;
-        STATUSES.clear(); maxStations = 4; ClientRadioSettings.resetRange();
+        STATUSES.clear(); NOW_PLAYING.clear(); maxStations = 4; ClientRadioSettings.resetRange();
     }
 
     public static void stopDebug() {
@@ -203,7 +237,10 @@ public final class RadioStreamClient {
     public static void stop(UUID radio) {
         Voice voice = VOICES.remove(radio);
         if (voice != null) voice.stop();
-        if (voice != null && !hasVoices(voice.definition.station())) STATUSES.remove(voice.definition.station());
+        if (voice != null && !hasVoices(voice.definition.station())) {
+            STATUSES.remove(voice.definition.station());
+            NOW_PLAYING.remove(voice.definition.station());
+        }
     }
 
     /** Emitter definitions remain until their individual stop packets, including during renewal. */
@@ -229,6 +266,7 @@ public final class RadioStreamClient {
     }
 
     private static void stopSounds(UUID station) {
+        NOW_PLAYING.remove(station);
         for (var voice : VOICES.values()) if (voice.definition.station().equals(station)) voice.stop();
     }
 
@@ -260,6 +298,7 @@ public final class RadioStreamClient {
         private volatile long revision;
         private boolean failureReported;
         private PlaybackStatus status = PlaybackStatus.CONNECTING;
+        private String title = "";
         private final PcmTimeline timeline = new PcmTimeline(72000);
         private final ArrayBlockingQueue<OpusFrame> incoming = new ArrayBlockingQueue<>(75);
         private volatile boolean cancelled;

@@ -1,5 +1,12 @@
 # Development changelog
 
+## Now playing and favourites
+
+- Broadcast ICY track titles to listeners, including the current title when joining a playing station. Decode UTF-8 or legacy Latin-1 metadata without changing the audio stream.
+- Briefly show the strongest audible station's track above the hotbar, in the selected-item name position. Give item names priority, fade the announcement and hide it when the radio cannot be heard.
+- Add personal favourite stars to the existing station picker. Put favourites first within My stations or Public and save them locally.
+- Cover metadata framing, sanitizing, lifecycle, packet limits, announcement timing and settings persistence with unit tests. Exercise real HTTP AAC through the broadcast and HUD, plus favourite controls and audible selection in native game tests.
+
 ## Radio controls and server settings
 
 - Add a personal Radio slider to Minecraft's sound settings, saved locally and applied to existing sources. Muting radio restores background music without stopping shared playback.

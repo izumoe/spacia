@@ -21,11 +21,14 @@ for loader in ("fabric", "neoforge"):
                          "radio/spacia/radio/SpeakerGrilleItem.class", "radio/spacia/protocol/RadioTiltConfigure.class",
                          "radio/spacia/config/ServerRadioConfig.class", "radio/spacia/client/audio/ClientRadioSettings.class",
                          "radio/spacia/client/mixin/RadioSoundOptionsMixin.class", "radio/spacia/protocol/RadioRedstoneConfigure.class",
-                         "radio/spacia/protocol/RadioAudioSettings.class", "radio/spacia/protocol/StationStatus.class"):
+                         "radio/spacia/protocol/RadioAudioSettings.class", "radio/spacia/protocol/StationStatus.class",
+                         "radio/spacia/protocol/StationNowPlaying.class", "radio/spacia/client/radio/NowPlaying.class",
+                         "radio/spacia/client/mixin/NowPlayingHudMixin.class"):
             assert required in jar.namelist(), f"Missing gameplay code {required}"
         assert "RadioSoundOptionsMixin" in json.loads(jar.read("spatial_radio.client.mixins.json"))["client"]
+        assert "NowPlayingHudMixin" in json.loads(jar.read("spatial_radio.client.mixins.json"))["client"]
         assert not any(name.startswith("radio/spacia/") and any(test in name for test in
-                       ("GameTest", "SpeakerPressureCheck", "DedicatedClientProbe", "dedicatedtest/", "codecprofile/",
+                       ("GameTest", "gametest/", "SpeakerPressureCheck", "DedicatedClientProbe", "dedicatedtest/", "codecprofile/",
                         "NativeOpusCodec", "ConcentusCodec", "ConcentusBenchmark", "ListeningComparison", "JaadFixtureProbe"))
                        for name in jar.namelist())
         for block in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker", "wall_speaker", "hifi_speaker", "speaker_stand", "speaker_grille"):
@@ -33,6 +36,8 @@ for loader in ("fabric", "neoforge"):
             assert f"data/spatial_radio/recipe/{block}.json" in jar.namelist()
         assert "data/spatial_radio/recipe/speaker_grille_dyed.json" in jar.namelist()
         assert not any("QuicAudioServer" in n or "tone.mp3" in n for n in jar.namelist())
+        assert "spatial_radio.gametest.mixins.json" not in jar.namelist(), "Local HTTP fixture policy leaked into the mod"
+        assert "radio/spacia/ingest/tone-stereo.aac" not in jar.namelist(), "AAC test fixture leaked into the mod"
         for notice in ("README", "lavaplayer", "fdk-aac", "mpg123", "libsamplerate", "opus", "vorbis", "ogg"):
             assert f"META-INF/licenses/spatial-radio-aac/{notice}.txt" in jar.namelist(), f"Missing AAC dependency notice {notice}"
         if loader == "fabric":

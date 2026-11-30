@@ -88,7 +88,7 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
         tick();
     }
 
-    float audibility() {
+    public float audibility() {
         Minecraft minecraft = Minecraft.getInstance();
         if (isStopped() || minecraft.level != level) return 0;
         return Math.min(1, volume / BASE_VOLUME * occlusion.gain() * minecraft.options.getFinalSoundSourceVolume(SoundSource.BLOCKS));

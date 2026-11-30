@@ -38,6 +38,7 @@ public final class SpatialRadioNeoForgeClient {
         event.register(RadioStop.TYPE, (payload, context) -> RadioStreamClient.stopDebug());
         event.register(RadioAudioSettings.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
         event.register(StationStatus.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
+        event.register(StationNowPlaying.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
         event.register(RadioPanel.TYPE, (payload, context) -> RadioScreen.accept(payload));
         event.register(RadioError.TYPE, (payload, context) -> RadioScreen.error(payload));
         event.register(RadioVoice.TYPE, (payload, context) -> RadioStreamClient.accept(payload));

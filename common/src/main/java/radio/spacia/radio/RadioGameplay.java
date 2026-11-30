@@ -29,6 +29,7 @@ import radio.spacia.protocol.RadioAudioSettings;
 import radio.spacia.protocol.RadioRedstoneConfigure;
 import radio.spacia.protocol.PlaybackStatus;
 import radio.spacia.protocol.StationStatus;
+import radio.spacia.protocol.StationNowPlaying;
 import radio.spacia.protocol.RadioConfigure;
 import radio.spacia.protocol.RadioChannelConfigure;
 import radio.spacia.protocol.RadioTiltConfigure;
@@ -476,6 +477,25 @@ public final class RadioGameplay {
                 });
             }
         });
+        for (var entry : connections.entrySet()) {
+            var key = entry.getKey(); var connection = entry.getValue();
+            var stream = streams.get(key.station());
+            if (stream == null || stream.playback.completion().isDone()) continue;
+            String title = stream.playback.title();
+            if (stream.nowPlaying == null || !stream.nowPlaying.title().equals(title)) {
+                stream.nowPlaying = new StationNowPlaying(key.station(), title);
+            }
+            var packet = stream.nowPlaying;
+            if (connection.nowPlaying == packet) continue;
+            server.execute(() -> {
+                if (!closed && connection.active && connection.nowPlaying != packet
+                        && sameDemand(connection.demand, plan.stations().get(key))
+                        && server.getPlayerList().getPlayer(key.player()) == connection.demand.player()) {
+                    sender.accept(connection.demand.player(), packet);
+                    connection.nowPlaying = packet;
+                }
+            });
+        }
     }
 
     private Stream start(Station station, long now) {
@@ -553,6 +573,7 @@ public final class RadioGameplay {
         long lastUsed;
         IngestService.Playback playback;
         volatile boolean receivedAudio;
+        StationNowPlaying nowPlaying;
         Stream(String url, long now) { this.url = url; lastUsed = now; }
     }
     private static final class StationConnection {
@@ -560,6 +581,7 @@ public final class RadioGameplay {
         final UUID lease;
         final long renewAt;
         volatile boolean active = true;
+        volatile StationNowPlaying nowPlaying;
         StationConnection(Demand demand, UUID lease, long renewAt) { this.demand = demand; this.lease = lease; this.renewAt = renewAt; }
     }
 }

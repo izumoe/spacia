@@ -64,6 +64,8 @@ fabricApi {
     }
 }
 
+sourceSets.gametest.resources.srcDir(project(':common').file('src/test/resources'))
+
 tasks.matching { it.name == 'runClientGameTest' }.configureEach {
     doLast {
         def log = layout.buildDirectory.file('run/clientGameTest/logs/latest.log').get().asFile

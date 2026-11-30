@@ -3,9 +3,12 @@
   "id": "spatial_radio_test",
   "version": "1.0.0",
   "environment": "client",
+  "mixins": ["spatial_radio.gametest.mixins.json"],
   "entrypoints": {
     "fabric-client-gametest": [
+      "radio.spacia.client.radio.NowPlayingBroadcastGameTest",
       "radio.spacia.client.radio.FavouriteStationsGameTest",
+      "radio.spacia.client.radio.NowPlayingHudGameTest",
       "radio.spacia.client.audio.RadioAudioSettingsGameTest",
       "radio.spacia.radio.ServerRadioSettingsGameTest",
       "radio.spacia.radio.RadioRedstoneGameTest",

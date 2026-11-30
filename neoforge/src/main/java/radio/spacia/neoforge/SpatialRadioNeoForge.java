@@ -72,6 +72,7 @@ public final class SpatialRadioNeoForge {
         registrar.playToClient(RadioPanel.TYPE, RadioPanel.CODEC);
         registrar.playToClient(RadioAudioSettings.TYPE, RadioAudioSettings.CODEC);
         registrar.playToClient(StationStatus.TYPE, StationStatus.CODEC);
+        registrar.playToClient(StationNowPlaying.TYPE, StationNowPlaying.CODEC);
         registrar.playToClient(RadioError.TYPE, RadioError.CODEC);
         registrar.playToClient(RadioVoice.TYPE, RadioVoice.CODEC);
         registrar.playToClient(RadioVoiceStop.TYPE, RadioVoiceStop.CODEC);

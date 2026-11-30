@@ -54,6 +54,7 @@ public final class SpatialRadioFabric implements ModInitializer {
         PayloadTypeRegistry.clientboundPlay().register(RadioPanel.TYPE, RadioPanel.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioAudioSettings.TYPE, RadioAudioSettings.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(StationStatus.TYPE, StationStatus.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(StationNowPlaying.TYPE, StationNowPlaying.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioError.TYPE, RadioError.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioVoice.TYPE, RadioVoice.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioVoiceStop.TYPE, RadioVoiceStop.CODEC);
