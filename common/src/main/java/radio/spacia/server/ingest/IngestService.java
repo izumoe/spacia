@@ -31,9 +31,13 @@ public final class IngestService implements AutoCloseable {
         SecureHttpStream.validateUri(uri);
         if (closed) throw new IllegalStateException("Ingest service is closed");
         if (active.size() >= maxActive) throw new RejectedExecutionException("Active station limit reached");
-        var playback = new Playback(sources.get()); active.add(playback);
+        var playback = new Playback(this, sources.get()); active.add(playback);
         try {
             playback.task = workers.submit(() -> {
+                synchronized (IngestService.this) {
+                    if (playback.cancelled) return;
+                    playback.started = true;
+                }
                 IOException failure = null;
                 try (var source = playback.source; var input = source.open(uri)) {
                     Mp3Transcoder.transcode(input, output);
@@ -56,15 +60,27 @@ public final class IngestService implements AutoCloseable {
         workers.shutdownNow(); active.clear();
     }
     public static final class Playback implements AutoCloseable {
+        private final IngestService owner;
         private final SecureHttpStream source;
         private final CompletableFuture<Void> completion = new CompletableFuture<>();
         private Future<?> task;
-        private Playback(SecureHttpStream source) { this.source = source; }
+        private boolean started;
+        private boolean cancelled;
+        private Playback(IngestService owner, SecureHttpStream source) { this.owner = owner; this.source = source; }
         public CompletableFuture<Void> completion() { return completion; }
         @Override public void close() {
             completion.cancel(false);
+            synchronized (owner) {
+                cancelled = true;
+                // Queued work has no worker finally block to release its admission slot.
+                if (!started) owner.active.remove(this);
+            }
             try { source.close(); } catch (IOException ignored) { }
-            var future = task; if (future != null) future.cancel(true);
+            var future = task;
+            if (future != null) {
+                future.cancel(true);
+                owner.workers.remove((Runnable)future);
+            }
         }
     }
 }

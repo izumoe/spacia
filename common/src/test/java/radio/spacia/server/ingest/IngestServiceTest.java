@@ -40,6 +40,60 @@ class IngestServiceTest {
             replacement.get(5, TimeUnit.SECONDS);
         } finally { server.stop(0); }
     }
+    @Test void cancellingQueuedReplacementReleasesItsSlotAndQueueEntry() throws Exception {
+        byte[] mp3;
+        try (var resource = getClass().getResourceAsStream("/radio/spacia/ingest/tone.mp3")) { mp3 = resource.readAllBytes(); }
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var requests = new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/audio", exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(200, mp3.length); exchange.getResponseBody().write(mp3); exchange.close();
+        });
+        server.start();
+        try (var service = new IngestService(1, () -> new SecureHttpStream(address -> true))) {
+            var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/audio");
+            var release = new CountDownLatch(1);
+            var first = service.start(uri, frame -> {
+                try { release.await(5, TimeUnit.SECONDS); }
+                catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+            });
+            var replacement = first.completion().thenCompose(ignored -> {
+                // The only worker is inside this callback, so the cancelled playback cannot start.
+                var queued = service.start(uri, frame -> fail("Cancelled queued playback ran"));
+                queued.close(); queued.close();
+                assertTrue(queued.completion().isCancelled());
+                return service.start(uri, frame -> {}).completion();
+            });
+            release.countDown();
+            replacement.get(5, TimeUnit.SECONDS);
+            assertEquals(2, requests.get());
+        } finally { server.stop(0); }
+    }
+    @Test void cancellingRunningPlaybackKeepsItsSlotUntilItsWorkerExits() throws Exception {
+        byte[] mp3;
+        try (var resource = getClass().getResourceAsStream("/radio/spacia/ingest/tone.mp3")) { mp3 = resource.readAllBytes(); }
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/audio", exchange -> { exchange.sendResponseHeaders(200, mp3.length); exchange.getResponseBody().write(mp3); exchange.close(); });
+        server.start();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var service = new IngestService(1, () -> new SecureHttpStream(address -> true))) {
+            var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/audio");
+            var playback = service.start(uri, frame -> {
+                entered.countDown();
+                boolean interrupted = false;
+                while (true) {
+                    try { if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("Worker was not released"); break; }
+                    catch (InterruptedException error) { interrupted = true; }
+                }
+                if (interrupted) Thread.currentThread().interrupt();
+            });
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            playback.close();
+            assertTrue(playback.completion().isCancelled());
+            assertThrows(RejectedExecutionException.class, () -> service.start(uri, frame -> fail()));
+        } finally { release.countDown(); server.stop(0); }
+    }
     @Test void cancelsBlockedReadAndRejectsUseAfterClose() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
