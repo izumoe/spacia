@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Build both loaders and run tests
-        run: ./gradlew build --stacktrace --max-workers=2
+        run: ./gradlew build :common:codecPrototypeTest --stacktrace --max-workers=2
         shell: bash
       - name: Verify packaged dependencies and native loading
         run: python scripts/verify_artifacts.py

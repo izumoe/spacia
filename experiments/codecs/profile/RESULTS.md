@@ -3,6 +3,10 @@
 Recorded 2026-11-30 on the Apple M4 Max, Java 25.0.5.1+2-LTS, Minecraft 26.3
 and Fabric Loader 0.19.5. FDK AAC remains the production AAC decoder.
 
+These measurements predate the [production Concentus migration](../MIGRATION.md).
+Their original source and artifact hashes remain unchanged. Production now
+selects Concentus; the statements below describe the captured experiment.
+
 ## Finding
 
 The listening pass found **no obvious difference** on the piano and speech
@@ -114,8 +118,9 @@ FPS pacing. JFR and the test controller add overhead to both paths.
 
 Verification: 178 existing common tests, 20 codec/listening tests, five profile
 tests, 18 Python measurement tests, and both packaged native-dependency checks
-pass. Production Fabric and NeoForge artifacts retain FDK AAC and native Opus;
-they contain none of the prototype/profile classes or dependencies.
+passed at capture time. Production artifacts then retained FDK AAC and native
+Opus, with the managed prototype excluded. Current packaging is described in the
+[migration checks](../MIGRATION.md).
 
 [Profiling instructions and measurement definitions](README.md) describe how to
 repeat the experiment.

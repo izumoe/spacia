@@ -90,7 +90,13 @@ configurations.codecPrototypeTestImplementation.extendsFrom(configurations.testI
 configurations.codecPrototypeTestRuntimeOnly.extendsFrom(configurations.testRuntimeOnly)
 
 dependencies {
-    codecPrototypeImplementation('io.github.jaredmdobson:concentus:1.0.2')
+    codecPrototypeImplementation('org.lwjgl:lwjgl:3.4.3')
+    codecPrototypeImplementation('org.lwjgl:lwjgl-opus:3.4.3')
+    ['natives-linux', 'natives-linux-arm64', 'natives-windows', 'natives-windows-arm64',
+     'natives-macos', 'natives-macos-arm64'].each { classifier ->
+        codecPrototypeRuntimeOnly("org.lwjgl:lwjgl:3.4.3:${classifier}")
+        codecPrototypeRuntimeOnly("org.lwjgl:lwjgl-opus:3.4.3:${classifier}")
+    }
 }
 
 tasks.register('codecPrototypeTest', Test) {

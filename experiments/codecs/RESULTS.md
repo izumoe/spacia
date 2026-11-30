@@ -4,21 +4,24 @@ Tested 2026-11-30 on `natb-c/codec-prototypes`, based on `6085e2d`.
 
 ## Decision
 
-Concentus is a functional candidate for the radio's 48 kHz, 20 ms Opus path.
+Concentus is now the production codec for the radio's 48 kHz, 20 ms Opus path.
+FDK remains the AAC decoder. The [migration checks](MIGRATION.md) cover packaging,
+native interoperability and live playback on both loaders.
+
 The [listening and in-game GC pass](profile/RESULTS.md) found no obvious audible
 difference on the two clips. Concentus GC pauses stayed below 10 ms in the
 measured game windows.
 The warmed four-station controls matched at about 17.1 ms p99 frame intervals.
 One earlier four-station frame outlier remains unexplained and is retained in
 the results. Its Java heap allocation remains substantially higher than native.
-Production still uses native Opus; the migration decision is separate.
 
 None of the inspected JAAD candidates passes every AAC fixture gate. Keep FDK
 AAC in production. Dieter's fork is the closest, passing 5 of 6 fixtures, but
 HE-v2 still fails the existing pitch threshold after the real PCM-to-Opus path.
 
-Production codecs, tests, mod metadata and root README are unchanged. The new
-source sets and tasks are opt-in; neither candidate is packaged into mod jars.
+Concentus and its notices are packaged in both mod jars. The old native Opus
+implementation is retained only as `NativeOpusCodec` in the opt-in comparison
+tools. AAC ingest and the root README remain unchanged.
 
 ## Concentus
 
@@ -82,7 +85,7 @@ and the network test needs moq-lite's native transport.
 ### Provenance
 
 The exact binary and source hashes and all nine published-source notice
-variants are retained in [concentus-NOTICES.txt](concentus-NOTICES.txt). The
+variants are retained in the [production notice resource](../../common/src/main/resources/META-INF/licenses/spatial-radio-opus/concentus.txt). The
 published POM's fork URL currently returns 404; an exact artifact-to-Git commit
 mapping was not established. Do not substitute the current upstream C# or native
 port's licensing/version details for this Java artifact.
@@ -125,9 +128,9 @@ Primary sources: [Concentus lineage](https://github.com/lostromb/concentus/blob/
 
 ## Production regression checks
 
-All 178 existing common tests pass, along with 20 codec/listening tests, five
-profile tests and 18 Python measurement tests. Fabric and NeoForge jars build
-successfully and pass packaged native-dependency checks. Production jars and
-source jars contain no Concentus, JAAD or profiling entries. The separate test
-mod and the limits of the in-game measurements are documented in the
+All 181 common tests pass, along with 20 codec/listening tests, five profile
+tests and 22 Python tests. Both loaders pass packaged dependency checks and
+live dedicated-server AAC playback. Concentus is bundled; native Opus reference,
+JAAD and profiling classes are excluded from production artifacts. The separate
+test mod and the limits of the earlier measurements are documented in the
 [pass report](profile/RESULTS.md).

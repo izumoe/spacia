@@ -1,6 +1,7 @@
 package radio.spacia.codecs;
 
 import com.sun.management.ThreadMXBean;
+import io.github.jaredmdobson.concentus.OpusEncoder;
 import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.Locale;
@@ -85,11 +86,12 @@ public final class ConcentusBenchmark {
 
     private static Measurement measure(boolean managed, boolean encoding, int complexity, int frames, byte[][] packets,
             int station, CountDownLatch ready, CountDownLatch start) throws Exception {
-        try (var javaEncoder = managed && encoding ? new ConcentusCodec.Encoder(2, 96000, complexity) : null;
-             var nativeEncoder = !managed && encoding ? new OpusCodec.Encoder(2, 96000) : null;
-             var javaDecoder = managed && !encoding ? new ConcentusCodec.Decoder(2) : null;
-             var nativeDecoder = !managed && !encoding ? new OpusCodec.Decoder(2) : null) {
-            if (nativeEncoder != null) configure(nativeEncoder, complexity);
+        try (var javaEncoder = managed && encoding ? new OpusCodec.Encoder(2, 96000) : null;
+             var nativeEncoder = !managed && encoding ? new NativeOpusCodec.Encoder(2, 96000) : null;
+             var javaDecoder = managed && !encoding ? new OpusCodec.Decoder(2) : null;
+             var nativeDecoder = !managed && !encoding ? new NativeOpusCodec.Decoder(2) : null) {
+            if (nativeEncoder != null) configureNative(nativeEncoder, complexity);
+            if (javaEncoder != null) configureManaged(javaEncoder, complexity);
             long checksum = 0;
             for (int frame = 0; frame < WARMUP_FRAMES; frame++) {
                 int index = (frame + station) % MUSIC.length;
@@ -125,9 +127,9 @@ public final class ConcentusBenchmark {
         } finally { ready.countDown(); }
     }
 
-    private static void configure(OpusCodec.Encoder encoder, int complexity) throws Exception {
-        // The production wrapper intentionally has no tuning API; the isolated benchmark controls the same native handle.
-        var handle = OpusCodec.Encoder.class.getDeclaredField("handle");
+    private static void configureNative(NativeOpusCodec.Encoder encoder, int complexity) throws Exception {
+        // Tune the reference encoder without exposing benchmark settings in production.
+        var handle = NativeOpusCodec.Encoder.class.getDeclaredField("handle");
         handle.setAccessible(true);
         long address = handle.getLong(encoder);
         check(opus_encoder_ctl(address, OPUS_SET_COMPLEXITY(complexity)));
@@ -144,14 +146,23 @@ public final class ConcentusBenchmark {
         }
     }
 
+    private static void configureManaged(OpusCodec.Encoder encoder, int complexity) throws Exception {
+        // Production uses complexity 10; only the comparison varies this setting.
+        var field = OpusCodec.Encoder.class.getDeclaredField("encoder");
+        field.setAccessible(true);
+        var configured = (OpusEncoder)field.get(encoder);
+        configured.setComplexity(complexity);
+        if (configured.getComplexity() != complexity) throw new IllegalStateException("Managed complexity mismatch");
+    }
+
     private static void check(int result) {
         if (result < 0) throw new IllegalStateException("Native encoder control failed: " + result);
     }
 
     private static byte[][] packets(int complexity) throws Exception {
         byte[][] packets = new byte[MUSIC.length][];
-        try (var encoder = new OpusCodec.Encoder(2, 96000)) {
-            configure(encoder, complexity);
+        try (var encoder = new NativeOpusCodec.Encoder(2, 96000)) {
+            configureNative(encoder, complexity);
             for (int frame = 0; frame < packets.length; frame++) packets[frame] = encoder.encode(MUSIC[frame]);
         }
         return packets;

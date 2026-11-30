@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -174,7 +175,8 @@ def measure(run, launch, codec, stations, repeat, stream_url, seconds, warmup):
     prepare_server(server_directory, launch, port)
     server_log = (server_directory / "console.log").open("w")
     server = subprocess.Popen([str(JAVA), *JVM_OPTIONS, "-Xmx1G", *profile_options(server_directory, codec),
-                               "-jar", "fabric-server-launch.jar", "nogui"], cwd=server_directory,
+                               "-cp", os.pathsep.join([str(server_directory / "fabric-server-launch.jar"), *launch["profileLibraries"]]),
+                               "net.fabricmc.installer.ServerLauncher", "nogui"], cwd=server_directory,
                               stdin=subprocess.PIPE, stdout=server_log, stderr=subprocess.STDOUT, text=True)
     processes = [("server", server)]
     client = None
@@ -186,7 +188,8 @@ def measure(run, launch, codec, stations, repeat, stream_url, seconds, warmup):
     try:
         wait_for("profile server startup", lambda: "Done (" in (server_directory / "console.log").read_text(), processes, timeout=150)
         client_directory = directory / "RadioTest1"
-        client_launch = {**launch, "probe": launch["profileJar"]}
+        client_launch = {**launch, "probe": launch["profileJar"],
+                         "classpath": list(dict.fromkeys(launch["classpath"] + launch["profileLibraries"]))}
         client = Client(1, directory, client_launch, port, jvm_options=profile_options(client_directory, codec),
                         options={"maxFps": 60, "inactivityFpsLimit": '"minimized"'}, heap="1G")
         processes.append((client.name, client.process))

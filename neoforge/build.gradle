@@ -75,8 +75,6 @@ sourceSets.configureEach {
 }
 
 def mediaArtifacts = configurations.mediaLibraries.resolvedConfiguration.resolvedArtifacts
-// Platform classifiers share a module name; their resources belong with that module's Java classes.
-def nativeArtifacts = mediaArtifacts.findAll { it.moduleVersion.id.group == 'org.lwjgl' && it.classifier?.startsWith('natives-') }
 // NeoForge scans only root packages, including those exported by a versioned module descriptor.
 def java25Library = Attribute.of('radio.spacia.java25-library', Boolean)
 dependencies {
@@ -84,11 +82,10 @@ dependencies {
     registerTransform(Java25Library) {
         from.attribute(java25Library, false)
         to.attribute(java25Library, true)
-        parameters.nativeLibraries.from(nativeArtifacts.collect { it.file })
     }
 }
 configurations.jarJar.attributes.attribute(java25Library, true)
-mediaArtifacts.findAll { !nativeArtifacts.contains(it) }.each { artifact ->
+mediaArtifacts.each { artifact ->
     def id = artifact.moduleVersion.id
     def coordinate = "${id.group}:${artifact.name}:${id.version}"
     if (artifact.classifier) coordinate += ":${artifact.classifier}"

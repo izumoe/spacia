@@ -6,7 +6,7 @@ Binary SHA-256: 3584da8a1ac7e0814a03ce3c1b1e70250bf7b07668bc39eea1048796d6471ce3
 Published sources: concentus-1.0.2-sources.jar
 Sources SHA-256: bf3bf881f33b03091aedcfaf30e26eb38b750d012646e003a18a48298a71c189
 
-These notices accompany the retained codec prototype dependency. They reproduce
+These notices accompany the bundled production Opus dependency. They reproduce
 all nine distinct pre-package notice blocks from the 124 Java source files in
 the published sources archive, deduplicated by exact text. The notice blocks
 below are verbatim; section labels and representative paths are editorial.

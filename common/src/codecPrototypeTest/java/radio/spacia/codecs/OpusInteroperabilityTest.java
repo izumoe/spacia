@@ -18,7 +18,7 @@ import radio.spacia.transport.MoqAudioServer;
 import radio.spacia.transport.CapabilityRegistry;
 import static org.junit.jupiter.api.Assertions.*;
 
-class ConcentusCodecTest {
+class OpusInteroperabilityTest {
     static Stream<Arguments> codecs() {
         return Stream.of(Arguments.of(false, false, 1), Arguments.of(false, false, 2),
                 Arguments.of(true, false, 1), Arguments.of(true, false, 2),
@@ -29,10 +29,10 @@ class ConcentusCodecTest {
     @ParameterizedTest(name = "java encoder={0}, java decoder={1}, channels={2}") @MethodSource("codecs")
     void interoperatesWithLibopusAndPreservesPitchChannelsAndFrameDuration(boolean javaEncode, boolean javaDecode, int channels) {
         short[] decoded = new short[60 * 960 * channels];
-        try (var managedEncoder = javaEncode ? new ConcentusCodec.Encoder(channels, 96000) : null;
-             var nativeEncoder = javaEncode ? null : new OpusCodec.Encoder(channels, 96000);
-             var managedDecoder = javaDecode ? new ConcentusCodec.Decoder(channels) : null;
-             var nativeDecoder = javaDecode ? null : new OpusCodec.Decoder(channels)) {
+        try (var managedEncoder = javaEncode ? new OpusCodec.Encoder(channels, 96000) : null;
+             var nativeEncoder = javaEncode ? null : new NativeOpusCodec.Encoder(channels, 96000);
+             var managedDecoder = javaDecode ? new OpusCodec.Decoder(channels) : null;
+             var nativeDecoder = javaDecode ? null : new NativeOpusCodec.Decoder(channels)) {
             for (int frame = 0; frame < 60; frame++) {
                 short[] input = tone(frame, channels);
                 byte[] packet = javaEncode ? managedEncoder.encode(input) : nativeEncoder.encode(input);
@@ -46,38 +46,33 @@ class ConcentusCodecTest {
     }
 
     @Test
-    void enablesMusicAnalysisAndAcceptsOnlySupportedComplexities() throws Exception {
-        for (int complexity : new int[]{-1, 11}) {
-            assertThrows(IllegalArgumentException.class, () -> new ConcentusCodec.Encoder(2, 96000, complexity));
-        }
-        for (int complexity : new int[]{0, 10}) {
-            try (var encoder = new ConcentusCodec.Encoder(2, 96000, complexity)) {
-                // This pins benchmark metadata, not an unproven claim about perceptual quality.
-                var field = ConcentusCodec.Encoder.class.getDeclaredField("encoder");
-                field.setAccessible(true);
-                var configured = (OpusEncoder)field.get(encoder);
-                assertTrue(configured.getEnableAnalysis(), "Benchmark candidate must request analysis");
-                assertEquals(complexity, configured.getComplexity());
-                assertTrue(encoder.encode(tone(0, 2)).length > 0);
-            }
+    void enablesMusicAnalysisAtProductionComplexity() throws Exception {
+        try (var encoder = new OpusCodec.Encoder(2, 96000)) {
+            // This pins comparison metadata, not a claim about perceptual quality.
+            var field = OpusCodec.Encoder.class.getDeclaredField("encoder");
+            field.setAccessible(true);
+            var configured = (OpusEncoder)field.get(encoder);
+            assertTrue(configured.getEnableAnalysis(), "Production encoder must request music analysis");
+            assertEquals(10, configured.getComplexity());
+            assertTrue(encoder.encode(tone(0, 2)).length > 0);
         }
     }
 
     @Test
     void rejectsInvalidConfigurationFramesAndUseAfterClose() {
         for (int channels : new int[]{Integer.MIN_VALUE, 0, 3, Integer.MAX_VALUE}) {
-            assertThrows(IllegalArgumentException.class, () -> new ConcentusCodec.Encoder(channels, 96000));
-            assertThrows(IllegalArgumentException.class, () -> new ConcentusCodec.Decoder(channels));
+            assertThrows(IllegalArgumentException.class, () -> new OpusCodec.Encoder(channels, 96000));
+            assertThrows(IllegalArgumentException.class, () -> new OpusCodec.Decoder(channels));
         }
         for (int bitrate : new int[]{5999, 128001, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
-            assertThrows(IllegalArgumentException.class, () -> new ConcentusCodec.Encoder(1, bitrate));
+            assertThrows(IllegalArgumentException.class, () -> new OpusCodec.Encoder(1, bitrate));
         }
         for (int bitrate : new int[]{6000, 128000}) {
-            try (var encoder = new ConcentusCodec.Encoder(1, bitrate)) {
+            try (var encoder = new OpusCodec.Encoder(1, bitrate)) {
                 assertTrue(encoder.encode(tone(0, 1)).length > 0);
             }
         }
-        var encoder = new ConcentusCodec.Encoder(2, 96000);
+        var encoder = new OpusCodec.Encoder(2, 96000);
         assertThrows(NullPointerException.class, () -> encoder.encode(null));
         for (int size : new int[]{0, 959, 960, 1919, 1921}) {
             assertThrows(IllegalArgumentException.class, () -> encoder.encode(new short[size]));
@@ -85,7 +80,7 @@ class ConcentusCodecTest {
         byte[] valid = encoder.encode(tone(0, 2));
         encoder.close(); encoder.close();
         assertThrows(IllegalStateException.class, () -> encoder.encode(tone(1, 2)));
-        var decoder = new ConcentusCodec.Decoder(2);
+        var decoder = new OpusCodec.Decoder(2);
         assertEquals(1920, decoder.decode(valid).length);
         decoder.close(); decoder.close();
         assertThrows(IllegalStateException.class, () -> decoder.decode(valid));
@@ -93,7 +88,7 @@ class ConcentusCodecTest {
 
     @Test
     void rejectsMalformedOversizedAndNonTwentyMillisecondPackets() throws Exception {
-        try (var decoder = new ConcentusCodec.Decoder(2)) {
+        try (var decoder = new OpusCodec.Decoder(2)) {
             assertThrows(NullPointerException.class, () -> decoder.decode(null));
             for (byte[] malformed : new byte[][]{new byte[0], new byte[1276], {(byte)255}, {(byte)255, 0}}) {
                 assertThrows(IllegalArgumentException.class, () -> decoder.decode(malformed));
@@ -118,8 +113,8 @@ class ConcentusCodecTest {
                      (requestedLease, requestedStation) -> requestedLease.equals(lease) && requestedStation.equals(station), 1);
              var client = MoqAudioClient.connect(server.address(), server.fingerprint(),
                      grants.issue(lease, Instant.now().plusSeconds(60)), station, received::offer);
-             var encoder = new ConcentusCodec.Encoder(2, 96000);
-             var decoder = new OpusCodec.Decoder(2)) {
+             var encoder = new OpusCodec.Encoder(2, 96000);
+             var decoder = new NativeOpusCodec.Decoder(2)) {
             for (int frame = 0; frame < 60; frame++) {
                 server.publish(station, new OpusFrame(epoch, frame, frame * 960L, 2, encoder.encode(tone(frame, 2))));
                 var delivered = received.poll(5, TimeUnit.SECONDS);

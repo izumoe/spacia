@@ -152,24 +152,13 @@ tasks.register('codecProfileTest', Test) {
     systemProperty('joml.nounsafe', 'true')
 }
 
-def concentusArtifact = providers.provider {
-    commonProject.configurations.codecPrototypeRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.find {
-        it.moduleVersion.id.group == 'io.github.jaredmdobson' && it.name == 'concentus'
-    }.file
-}
-
 tasks.register('codecProfileJar', Jar) {
     dependsOn tasks.named('codecProfileClasses'), tasks.named('dedicatedTestClasses'), ':common:codecPrototypeClasses'
     archiveClassifier = 'codec-profile'
     destinationDirectory = layout.buildDirectory.dir('codec-profile')
     from sourceSets.codecProfile.output
     from(sourceSets.dedicatedTest.output) { exclude('fabric.mod.json') }
-    from(commonProject.sourceSets.codecPrototype.output) { include('radio/spacia/codecs/ConcentusCodec*.class') }
-    from({ zipTree(concentusArtifact.get()) }) { include('io/github/jaredmdobson/concentus/**') }
-    from(rootProject.file('experiments/codecs/concentus-NOTICES.txt')) {
-        into('META-INF/licenses')
-        rename { 'concentus.txt' }
-    }
+    from(commonProject.sourceSets.codecPrototype.output) { include('radio/spacia/codecs/NativeOpusCodec*.class') }
 }
 
 tasks.register('prepareCodecProfile') {
@@ -180,6 +169,8 @@ tasks.register('prepareCodecProfile') {
     doLast {
         def launch = new groovy.json.JsonSlurper().parse(layout.buildDirectory.file('dedicated-test-launch.json').get().asFile)
         launch.profileJar = tasks.named('codecProfileJar').get().archiveFile.get().asFile.absolutePath
+        launch.profileLibraries = commonProject.configurations.codecPrototypeRuntimeClasspath.resolvedConfiguration.resolvedArtifacts
+                .findAll { it.moduleVersion.id.group == 'org.lwjgl' }.collect { it.file.absolutePath }
         output.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(launch))
     }
 }

@@ -1,6 +1,5 @@
 """Check the two distributable jars, including dependency discovery metadata."""
 import io
-import hashlib
 import json
 import os
 import subprocess
@@ -25,7 +24,10 @@ for loader in ("fabric", "neoforge"):
                          "radio/spacia/protocol/RadioAudioSettings.class", "radio/spacia/protocol/StationStatus.class"):
             assert required in jar.namelist(), f"Missing gameplay code {required}"
         assert "RadioSoundOptionsMixin" in json.loads(jar.read("spatial_radio.client.mixins.json"))["client"]
-        assert not any(name.startswith("radio/spacia/") and any(test in name for test in ("GameTest", "SpeakerPressureCheck", "DedicatedClientProbe", "dedicatedtest/")) for name in jar.namelist())
+        assert not any(name.startswith("radio/spacia/") and any(test in name for test in
+                       ("GameTest", "SpeakerPressureCheck", "DedicatedClientProbe", "dedicatedtest/", "codecprofile/",
+                        "NativeOpusCodec", "ConcentusCodec", "ConcentusBenchmark", "ListeningComparison", "JaadFixtureProbe"))
+                       for name in jar.namelist())
         for block in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker", "wall_speaker", "hifi_speaker", "speaker_stand", "speaker_grille"):
             assert f"assets/spatial_radio/items/{block}.json" in jar.namelist()
             assert f"data/spatial_radio/recipe/{block}.json" in jar.namelist()
@@ -44,31 +46,27 @@ for loader in ("fabric", "neoforge"):
             dependencies = [entry["path"] for entry in entries]
             identifiers = [(entry["identifier"]["group"], entry["identifier"]["artifact"]) for entry in entries]
         assert len(identifiers) == len(set(identifiers)), f"{loader}: duplicate dependency selectors can discard native jars"
-        for expected in ("moq-ffi-jvm-0.4.27.jar", "jlayer-1.0.1.jar", "lwjgl-opus-3.4.3.jar",
+        for expected in ("concentus-1.0.2.jar", "moq-ffi-jvm-0.4.27.jar", "jlayer-1.0.1.jar",
                          "lavaplayer-2.2.7.jar", "lava-common-2.2.7.jar", "lavaplayer-natives-2.2.7.jar"):
             assert any(Path(path).name == expected for path in dependencies), f"Missing {expected}"
+        assert not any(Path(path).name.startswith("lwjgl-") for path in dependencies), "Minecraft supplies graphics LWJGL; the mod must not bundle native Opus"
+        assert not any(name.startswith("org/lwjgl/") for name in jar.namelist()), "LWJGL classes leaked into the mod"
+        opus = next(path for path in dependencies if Path(path).name == "concentus-1.0.2.jar")
+        with zipfile.ZipFile(io.BytesIO(jar.read(opus))) as library:
+            for codec in ("OpusEncoder", "OpusDecoder"):
+                assert f"io/github/jaredmdobson/concentus/{codec}.class" in library.namelist(), f"Missing managed {codec}"
+            assert not any(name.endswith((".so", ".dll", ".dylib")) for name in library.namelist()), "Managed Opus must not contain native libraries"
+        notice = "META-INF/licenses/spatial-radio-opus/concentus.txt"
+        assert notice in jar.namelist(), "Missing Concentus notices"
+        notices = jar.read(notice)
+        assert notices == (root / "common/src/main/resources" / notice).read_bytes(), "Incomplete Concentus notice resource"
+        for required in (b"===== Notice 9 of 9 =====", b"Redistribution and use in source and binary forms", b"THIS SOFTWARE IS PROVIDED"):
+            assert required in notices, "Incomplete published-source Concentus notices"
         aac = next(path for path in dependencies if Path(path).name == "lavaplayer-natives-2.2.7.jar")
         with zipfile.ZipFile(io.BytesIO(jar.read(aac))) as native:
             for resource in ("natives/darwin/libconnector.dylib", "natives/linux-x86-64/libconnector.so",
                              "natives/linux-aarch64/libconnector.so", "natives/win-x86-64/connector.dll"):
                 assert resource in native.namelist(), f"Missing AAC native resource {resource}"
-        if loader == "fabric":
-            for classifier in ("linux", "linux-arm64", "windows", "windows-arm64", "macos", "macos-arm64"):
-                assert any(Path(path).name == f"lwjgl-opus-3.4.3-natives-{classifier}.jar" for path in dependencies)
-        else:
-            core = next(path for path in dependencies if Path(path).name == "lwjgl-3.4.3.jar")
-            with zipfile.ZipFile(io.BytesIO(jar.read(core))) as library:
-                assert "org/lwjgl/system/ffm/FFM.class" in library.namelist(), "NeoForge must see Java 25-only module packages"
-            for module, directory in (("lwjgl", ""), ("lwjgl-opus", "opus/")):
-                path = next(path for path in dependencies if Path(path).name == f"{module}-3.4.3.jar")
-                with zipfile.ZipFile(io.BytesIO(jar.read(path))) as library:
-                    for platform, extension, prefix in (("linux", "so", "lib"), ("windows", "dll", ""), ("macos", "dylib", "lib")):
-                        for architecture in ("x64", "arm64"):
-                            name = "lwjgl" if module == "lwjgl" else "opus"
-                            resource = f"{platform}/{architecture}/org/lwjgl/{directory}{prefix}{name}.{extension}"
-                            assert resource in library.namelist(), f"Missing native resource in its owning module: {resource}"
-                            checksum = library.read(f"META-INF/{resource}.sha1").decode().strip()
-                            assert hashlib.sha1(library.read(resource)).hexdigest() == checksum, f"Native library checksum mismatch: {resource}"
         with tempfile.TemporaryDirectory(prefix="spatial-radio-artifact-") as directory:
             libraries = []
             for name in dependencies:
@@ -76,7 +74,7 @@ for loader in ("fabric", "neoforge"):
                 target.write_bytes(jar.read(name))
                 libraries.append(str(target))
             java = str(Path(os.environ["JAVA_HOME"]) / "bin/java") if "JAVA_HOME" in os.environ else "java"
-            subprocess.run([java, "--enable-native-access=ALL-UNNAMED", "-Dorg.lwjgl.system.memoryBackend=ffm",
+            subprocess.run([java, "--enable-native-access=ALL-UNNAMED",
                             "--class-path", os.pathsep.join([str(artifacts[0]), *libraries]),
                             str(root / "scripts/NativeDependencySmoke.java")], check=True)
         print(f"{loader}: packaged code, {len(dependencies)} dependencies and native loading verified")

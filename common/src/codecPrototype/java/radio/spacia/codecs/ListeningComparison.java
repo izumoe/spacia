@@ -89,10 +89,10 @@ public final class ListeningComparison {
 
     static RoundTrip roundTrip(short[] input, boolean managedEncoder, boolean managedDecoder) throws Exception {
         if (input.length == 0 || input.length % 2 != 0) throw new IllegalArgumentException("Expected nonempty stereo PCM");
-        try (var javaEncoder = managedEncoder ? new ConcentusCodec.Encoder(2, 96000) : null;
-             var nativeEncoder = managedEncoder ? null : new OpusCodec.Encoder(2, 96000);
-             var javaDecoder = managedDecoder ? new ConcentusCodec.Decoder(2) : null;
-             var nativeDecoder = managedDecoder ? null : new OpusCodec.Decoder(2)) {
+        try (var javaEncoder = managedEncoder ? new OpusCodec.Encoder(2, 96000) : null;
+             var nativeEncoder = managedEncoder ? null : new NativeOpusCodec.Encoder(2, 96000);
+             var javaDecoder = managedDecoder ? new OpusCodec.Decoder(2) : null;
+             var nativeDecoder = managedDecoder ? null : new NativeOpusCodec.Decoder(2)) {
             int delay = managedEncoder ? managedLookahead(javaEncoder) : nativeLookahead(nativeEncoder);
             int packets = (input.length / 2 + delay + 959) / 960;
             short[] decoded = new short[packets * 1920];
@@ -110,15 +110,15 @@ public final class ListeningComparison {
         }
     }
 
-    private static int managedLookahead(ConcentusCodec.Encoder encoder) throws ReflectiveOperationException {
-        // The prototype wrapper intentionally exposes only the production codec contract.
-        var field = ConcentusCodec.Encoder.class.getDeclaredField("encoder");
+    private static int managedLookahead(OpusCodec.Encoder encoder) throws ReflectiveOperationException {
+        // Query the codec without adding a listening-only method to the production API.
+        var field = OpusCodec.Encoder.class.getDeclaredField("encoder");
         field.setAccessible(true);
         return ((io.github.jaredmdobson.concentus.OpusEncoder)field.get(encoder)).getLookahead();
     }
 
-    private static int nativeLookahead(OpusCodec.Encoder encoder) throws ReflectiveOperationException {
-        var field = OpusCodec.Encoder.class.getDeclaredField("handle");
+    private static int nativeLookahead(NativeOpusCodec.Encoder encoder) throws ReflectiveOperationException {
+        var field = NativeOpusCodec.Encoder.class.getDeclaredField("handle");
         field.setAccessible(true);
         long handle = field.getLong(encoder);
         try (var stack = MemoryStack.stackPush()) {

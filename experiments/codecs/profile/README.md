@@ -2,8 +2,9 @@
 
 This opt-in test mod compares native Opus and Concentus in separate real Fabric
 server/client JVMs. The production FDK AAC decoder, HTTP ingest, moq-lite,
-playback clock and OpenAL path remain in use. Production mod jars do not contain
-the profiling classes, Concentus dependency or codec-selection properties.
+playback clock and OpenAL path remain in use. Concentus is the production Opus
+codec. The native reference libraries, profiling classes and codec-selection
+properties remain confined to the comparison tools.
 
 ## Run
 
@@ -60,9 +61,13 @@ frame. The analyzer reports presentation percentiles separately from frame
 intervals and GC. A zero presentation-event count in an older recording means
 that timing was unavailable, not that presentation took zero time.
 
-The test-only codec mixins redirect steady-state encode/decode calls while
-allowing the native wrappers to allocate and close their handles normally.
-Those one-time allocations remain in Concentus runs. A test-only address-policy
+Managed mode uses the production codec directly. Native mode redirects calls to
+the test-only `NativeOpusCodec`, while the managed production wrapper initializes
+and closes normally. Those one-time managed allocations remain in native
+reference runs. `prepareCodecProfile` exports native reference libraries for the
+runner's classpaths; they are not dependencies of the production mod. The older
+recordings below predate this inversion and retain their original artifact
+hashes. A test-only address-policy
 mixin permits loopback for the HTTP fixture; other addresses retain the
 production checks. Neither override is part of the distributable mods.
 

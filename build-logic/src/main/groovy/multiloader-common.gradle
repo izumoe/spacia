@@ -35,6 +35,7 @@ repositories {
 }
 
 dependencies {
+    mediaLibraries('io.github.jaredmdobson:concentus:1.0.2')
     mediaLibraries('javazoom:jlayer:1.0.1')
     // Only the AAC decoder and native loader are used; upstream HTTP/player dependencies stay excluded.
     ['lavaplayer', 'lava-common', 'lavaplayer-natives'].each { module ->
@@ -48,13 +49,6 @@ dependencies {
     }
     mediaLibraries('net.java.dev.jna:jna:5.17.0')
     mediaLibraries('org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0')
-    mediaLibraries('org.lwjgl:lwjgl:3.4.3')
-    mediaLibraries('org.lwjgl:lwjgl-opus:3.4.3')
-    ['natives-linux', 'natives-linux-arm64', 'natives-windows', 'natives-windows-arm64',
-     'natives-macos', 'natives-macos-arm64'].each { classifier ->
-        mediaLibraries("org.lwjgl:lwjgl:3.4.3:${classifier}")
-        mediaLibraries("org.lwjgl:lwjgl-opus:3.4.3:${classifier}")
-    }
 }
 
 kotlin { jvmToolchain(25) }
