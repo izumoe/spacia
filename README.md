@@ -30,7 +30,7 @@ In a world with commands enabled:
 /spatialradio streamstop
 ```
 
-The tone and stream each anchor at your position when started. Walk away to test the fade over 48 blocks. The stream commands require gamemaster permission, and volume follows Minecraft's Blocks and master volume settings.
+The tone and stream each anchor at your position when started. Walk away to test the fade over 48 blocks. The stream commands require gamemaster permission, and volume follows Minecraft's Blocks and master volume settings. Background music fades down while a radio is audible and returns as you move away or stop playback; the saved Music slider stays unchanged.
 
 The server opens UDP port 25566 when the first stream starts. Dedicated-server clients need access to that UDP port. `-Dspatialradio.port=...` changes the port; `-Dspatialradio.host=...` sets an advertised host when it differs from the Minecraft connection host. Singleplayer binds the relay to loopback.
 

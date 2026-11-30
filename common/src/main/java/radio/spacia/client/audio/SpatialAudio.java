@@ -1,9 +1,11 @@
 package radio.spacia.client.audio;
 
+import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
 public final class SpatialAudio {
@@ -13,14 +15,40 @@ public final class SpatialAudio {
         return thread;
     });
     private static PcmSound testTone;
+    private static final ArrayList<PcmSound> SOURCES = new ArrayList<>();
+    private static final MusicDucking MUSIC = new MusicDucking();
 
     /** Called on the client thread; PCM production belongs on a worker. */
     public static PcmSound play(Vec3 position, PcmBuffer buffer) {
         PcmSound sound = new PcmSound(position, CompletableFuture.completedFuture(new PcmAudioStream(buffer)));
         if (Minecraft.getInstance().getSoundManager().play(sound) == net.minecraft.client.sounds.SoundEngine.PlayResult.NOT_STARTED) {
             sound.stopPlayback();
+        } else {
+            SOURCES.add(sound);
         }
         return sound;
+    }
+
+    public static float musicGain() { return MUSIC.gain(); }
+
+    /** Called on each client tick so existing and newly started music share the same gain. */
+    public static void tick() {
+        Minecraft minecraft = Minecraft.getInstance();
+        var manager = minecraft.getSoundManager();
+        float previous = MUSIC.gain();
+        float loudest = 0;
+        for (int i = SOURCES.size() - 1; i >= 0; i--) {
+            PcmSound sound = SOURCES.get(i);
+            if (minecraft.level == null || sound.isStopped() || !manager.isActive(sound)) {
+                sound.stopPlayback();
+                SOURCES.remove(i);
+            } else {
+                loudest = Math.max(loudest, sound.audibility());
+            }
+        }
+        if (minecraft.level == null) MUSIC.reset();
+        else MUSIC.tick(minecraft.isPaused() ? 0 : loudest);
+        if (MUSIC.gain() != previous) manager.refreshCategoryVolume(SoundSource.MUSIC);
     }
 
     public static void startTestTone(Vec3 position) {

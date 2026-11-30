@@ -19,7 +19,10 @@ public final class SpatialRadioFabricClient implements ClientModInitializer {
             RadioStreamClient.stop();
             radio.spacia.client.audio.SpatialAudio.stopTestTone();
         });
-        ClientTickEvents.END_CLIENT_TICK.register(client -> RadioStreamClient.tick());
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            RadioStreamClient.tick();
+            radio.spacia.client.audio.SpatialAudio.tick();
+        });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(AudioCommands.root()));
     }
 }

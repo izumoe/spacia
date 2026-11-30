@@ -34,6 +34,7 @@ public final class SpatialRadioNeoForgeClient {
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         RadioStreamClient.tick();
+        radio.spacia.client.audio.SpatialAudio.tick();
     }
 
     private SpatialRadioNeoForgeClient() {}

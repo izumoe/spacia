@@ -1,5 +1,11 @@
 # Development changelog
 
+## Music ducking
+
+- Fade background music according to the loudest audible radio, down to 20% near a full-volume source.
+- Restore normal music on silence, pause and world exit without changing saved volume settings.
+- Verified envelope tests and both loader client startups; in-world listening remains a manual check.
+
 ## Audio and transport prototypes
 
 - Added bounded PCM playback, smooth distance attenuation and a generated test tone on Fabric and NeoForge.

@@ -16,6 +16,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** A stationary source whose PCM stream shares Minecraft's channel lifecycle. */
 public final class PcmSound extends AbstractSoundInstance implements TickableSoundInstance {
+    private static final float BASE_VOLUME = 0.5f;
     private static final Identifier ID = Identifier.fromNamespaceAndPath("spatial_radio", "pcm");
     private final Object level;
     private final Vec3 position;
@@ -62,7 +63,13 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
             return;
         }
         Vec3 listener = minecraft.gameRenderer.mainCamera().position();
-        volume = DistanceAttenuation.gain(listener.distanceTo(position), 48) * 0.5f;
+        volume = DistanceAttenuation.gain(listener.distanceTo(position), 48) * BASE_VOLUME;
+    }
+
+    float audibility() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (isStopped() || minecraft.level != level) return 0;
+        return Math.min(1, volume / BASE_VOLUME * minecraft.options.getFinalSoundSourceVolume(SoundSource.BLOCKS));
     }
 
     @Override
