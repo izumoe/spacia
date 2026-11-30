@@ -8,6 +8,7 @@
 
 ## GitHub CI
 
+- Upload installable Fabric and NeoForge jars as separate seven-day downloads after successful Linux checks.
 - Build both loaders, run tests and verify packaged native loading on Linux x64, Windows x64 and macOS arm64.
 - Run client game tests under Xvfb on Linux and retain test reports, screenshots and logs.
 - Verify the first public repository run on all three platforms, including all five Linux game checks.
