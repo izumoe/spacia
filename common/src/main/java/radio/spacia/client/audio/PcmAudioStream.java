@@ -12,6 +12,7 @@ public final class PcmAudioStream implements AudioStream {
     private final PcmBuffer pcm;
     private final ByteBuffer output = ByteBuffer.allocateDirect(BUFFER_BYTES).order(ByteOrder.nativeOrder());
     private volatile boolean closed;
+    private final OcclusionFilter filter = new OcclusionFilter();
 
     public PcmAudioStream(PcmBuffer pcm) {
         this.pcm = pcm;
@@ -28,8 +29,12 @@ public final class PcmAudioStream implements AudioStream {
         if (closed) return null;
         output.clear().limit(Math.min(expectedSize, BUFFER_BYTES));
         pcm.read(output);
-        return output.flip();
+        output.flip();
+        filter.process(output);
+        return output;
     }
+
+    void setOcclusion(Occlusion occlusion) { filter.setOcclusion(occlusion); }
 
     public boolean isClosed() {
         return closed;

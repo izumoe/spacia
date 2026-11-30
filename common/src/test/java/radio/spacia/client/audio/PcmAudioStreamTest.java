@@ -24,6 +24,22 @@ class PcmAudioStreamTest {
     }
 
     @Test
+    void woolOcclusionSilencesTheActualStreamAdapter() throws Exception {
+        var buffer = new PcmBuffer(24000);
+        var samples = new short[24000];
+        java.util.Arrays.fill(samples, (short)10000);
+        buffer.offer(samples);
+        try (var stream = new PcmAudioStream(buffer)) {
+            stream.setOcclusion(Occlusion.fromPaths(0, 5, 5, false));
+            for (int chunk = 0; chunk < 4; chunk++) {
+                var pcm = stream.read(9600);
+                while (pcm.hasRemaining()) assertEquals(0, pcm.getShort());
+            }
+            assertTrue(buffer.queuedSamples() > 0, "Silence must come from occlusion rather than underrun");
+        }
+    }
+
+    @Test
     void capsReadsAndDoesNotKeepPlayingAfterClose() throws Exception {
         PcmAudioStream stream = new PcmAudioStream(new PcmBuffer(4));
         assertEquals(9600, stream.read(96000).remaining());

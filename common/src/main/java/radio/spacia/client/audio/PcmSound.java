@@ -17,11 +17,13 @@ import net.minecraft.world.phys.Vec3;
 /** A stationary source whose PCM stream shares Minecraft's channel lifecycle. */
 public final class PcmSound extends AbstractSoundInstance implements TickableSoundInstance {
     private static final float BASE_VOLUME = 0.5f;
-    private static final Identifier ID = Identifier.fromNamespaceAndPath("spatial_radio", "pcm");
+    static final Identifier ID = Identifier.fromNamespaceAndPath("spatial_radio", "pcm");
     private final Object level;
     private final Vec3 position;
     private final CompletableFuture<AudioStream> stream;
     private volatile boolean stopped;
+    private int occlusionTicks;
+    private Occlusion occlusion = Occlusion.CLEAR;
 
     PcmSound(Vec3 position, CompletableFuture<AudioStream> stream) {
         super(ID, SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
@@ -64,12 +66,17 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
         }
         Vec3 listener = minecraft.gameRenderer.mainCamera().position();
         volume = DistanceAttenuation.gain(listener.distanceTo(position), 48) * BASE_VOLUME;
+        if (--occlusionTicks <= 0) {
+            occlusionTicks = 5;
+            occlusion = BlockOcclusion.sample(minecraft.level, position, listener, SoundPhysicsBridge.active());
+            if (stream.getNow(null) instanceof PcmAudioStream pcm) pcm.setOcclusion(occlusion);
+        }
     }
 
     float audibility() {
         Minecraft minecraft = Minecraft.getInstance();
         if (isStopped() || minecraft.level != level) return 0;
-        return Math.min(1, volume / BASE_VOLUME * minecraft.options.getFinalSoundSourceVolume(SoundSource.BLOCKS));
+        return Math.min(1, volume / BASE_VOLUME * occlusion.gain() * minecraft.options.getFinalSoundSourceVolume(SoundSource.BLOCKS));
     }
 
     @Override
