@@ -38,7 +38,7 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
                     return true;
                 });
                 RadioStreamClient.accept(new StationPlayback(bootstrap));
-                RadioStreamClient.accept(new RadioVoice(UUID.randomUUID(), bootstrap.station(), 0, 0, 0, 100, -1, SpeakerChannel.MONO));
+                RadioStreamClient.accept(new RadioVoice(UUID.randomUUID(), bootstrap.station(), 0, 0, 0, 100, -1, SpeakerChannel.MONO, 0));
             });
             try { context.waitFor(client -> notified.get(), 200); }
             finally {
@@ -76,18 +76,25 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
             }, 0, 20, TimeUnit.MILLISECONDS);
             context.runOnClient(client -> {
                 RadioStreamClient.accept(new StationPlayback(bootstrap(endpoint, capabilities, lease, station)));
-                RadioStreamClient.accept(new RadioVoice(radio, station, 0.5, 102.5, 0.5, 100, -1, SpeakerChannel.LEFT));
+                RadioStreamClient.accept(new RadioVoice(radio, station, 0.5, 102.5, 0.5, 100, 0, SpeakerChannel.LEFT, 0));
             });
             context.waitFor(client -> activeSound() != null, 200);
             var original = context.computeOnClient(client -> activeSound());
             Object session = context.computeOnClient(client -> session(station));
             PcmTimeline timeline = (PcmTimeline)field(session, "timeline");
             long generation = timeline.generation();
-            context.runOnClient(client -> RadioStreamClient.accept(new RadioVoice(radio, station, 0.5, 102.5, 0.5, 100, -1, SpeakerChannel.RIGHT)));
+            context.runOnClient(client -> RadioStreamClient.accept(new RadioVoice(radio, station, 0.5, 102.5, 0.5, 100, 0, SpeakerChannel.RIGHT, 0)));
             context.waitFor(client -> original.isStopped() && activeSound() != null && activeSound() != original, 200);
             context.runOnClient(client -> {
                 check(session(station) == session && timeline.generation() == generation, "Channel selection replaced the station clock");
                 check(endpoint.subscriberCount() == 1, "Channel selection changed the native subscription");
+            });
+            var beforeTilt = context.computeOnClient(client -> activeSound());
+            context.runOnClient(client -> RadioStreamClient.accept(new RadioVoice(radio, station, 0.5, 102.5, 0.5, 100, 0, SpeakerChannel.RIGHT, 2)));
+            context.waitFor(client -> beforeTilt.isStopped() && activeSound() != null && activeSound() != beforeTilt, 200);
+            context.runOnClient(client -> {
+                check(session(station) == session && timeline.generation() == generation, "Wall aiming replaced the station clock");
+                check(endpoint.subscriberCount() == 1, "Wall aiming changed the native subscription");
             });
             var first = context.computeOnClient(client -> activeSound());
             endpoint.revoke(lease);

@@ -16,7 +16,7 @@ public final class SpeakerAudioGameTest implements FabricClientGameTest {
         try (var world = context.worldBuilder().create()) {
             world.getServer().runCommand("fill -8 100 -3 8 104 3 minecraft:air");
             world.getServer().runCommand("fill -8 100 -3 8 100 3 minecraft:stone");
-            world.getServer().runCommand("gamemode creative @p");
+            world.getServer().runCommand("gamemode spectator @p");
             world.getServer().runCommand("tp @p 5.5 101 0.5 90 0");
             world.getConnection().waitForClientboundPackets();
             context.waitTicks(10);
@@ -39,8 +39,8 @@ public final class SpeakerAudioGameTest implements FabricClientGameTest {
                     var position = new Vec3(0.5, 102.6, 0.5);
                     inputs[0] = new ObservedInput(timeline.openReader(SpeakerChannel.LEFT));
                     inputs[1] = new ObservedInput(timeline.openReader(SpeakerChannel.RIGHT));
-                    return new PcmSound[]{SpatialAudio.play(position, inputs[0], 100, 4),
-                            SpatialAudio.play(position, inputs[1], 100, -1)};
+                    return new PcmSound[]{SpatialAudio.play(position, inputs[0], 100, 4, 2),
+                            SpatialAudio.play(position, inputs[1], 100, -1, 0)};
                 });
                 try {
                     context.waitFor(client -> client.getSoundManager().isActive(sounds[0]) && client.getSoundManager().isActive(sounds[1]));
@@ -48,6 +48,12 @@ public final class SpeakerAudioGameTest implements FabricClientGameTest {
                     if (Math.abs(inputs[0].frequency() - 440) > 10 || Math.abs(inputs[1].frequency() - 880) > 10)
                         throw new AssertionError("Native sound sources must consume their distinct stereo channels");
                     context.waitFor(client -> sounds[0].audibility() > 0.1f && Math.abs(sounds[0].audibility() - sounds[1].audibility()) < 0.01f);
+                    world.getServer().runCommand("tp @p 1.5 105 0.5 90 0");
+                    world.getConnection().waitForClientboundPackets();
+                    context.waitFor(client -> sounds[0].audibility() > 0.1f && Math.abs(sounds[0].audibility() / sounds[1].audibility() - 1) < 0.01f);
+                    world.getServer().runCommand("tp @p 1.5 97 0.5 90 0");
+                    world.getConnection().waitForClientboundPackets();
+                    context.waitFor(client -> sounds[1].audibility() > 0 && Math.abs(sounds[0].audibility() / sounds[1].audibility() - 0.15f) < 0.01f);
                     world.getServer().runCommand("tp @p -4.5 101 0.5 -90 0");
                     world.getConnection().waitForClientboundPackets();
                     context.waitFor(client -> sounds[0].audibility() > 0 && Math.abs(sounds[0].audibility() / sounds[1].audibility() - 0.15f) < 0.01f);
@@ -64,7 +70,7 @@ public final class SpeakerAudioGameTest implements FabricClientGameTest {
                         if (!timeline.start(24000)) throw new AssertionError("Station did not rebuffer");
                         var sources = new java.util.ArrayList<PcmSound>();
                         for (int i = 0; i < 32; i++) sources.add(SpatialAudio.play(new Vec3(0.5, 102.6, 0.5),
-                                timeline.openReader(i % 2 == 0 ? SpeakerChannel.LEFT : SpeakerChannel.RIGHT), 1, -1));
+                                timeline.openReader(i % 2 == 0 ? SpeakerChannel.LEFT : SpeakerChannel.RIGHT), 1, -1, 0));
                         return sources;
                     });
                     try {

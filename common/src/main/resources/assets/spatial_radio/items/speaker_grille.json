@@ -1,0 +1,7 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "spatial_radio:item/speaker_grille",
+    "tints": [{"type": "minecraft:dye", "default": -14671840}]
+  }
+}

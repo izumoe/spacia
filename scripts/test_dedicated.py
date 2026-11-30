@@ -181,7 +181,7 @@ def main():
         wait_for("arena chunks loaded on both clients", lambda: all(client.read().get("arenaLoaded") for client in clients), processes)
         console("fill -4 100 -4 10 108 10 minecraft:air")
         console("fill -4 100 -4 10 100 10 minecraft:stone")
-        console("setblock 2 101 0 spatial_radio:bookshelf_speaker[rotation=4]")
+        console("setblock 2 101 0 spatial_radio:hifi_speaker[rotation=4]")
         console("setblock 1 101 2 minecraft:stone")
         console("setblock 2 101 2 spatial_radio:wall_speaker[facing=east,rotation=4]")
         console("setblock 2 101 4 spatial_radio:multiroom_speaker")
@@ -222,7 +222,21 @@ def main():
         first.command("close", processes)
         wait_for("stereo pair restored", lambda: channels_match("RIGHT") and both_audio(2, baseline), processes)
         assert [client.read()["mediaConnections"] for client in clients] == connections, "Channel selection opened another station connection"
-        marker("bookshelf/wall stereo pair shares one connection; changing a channel only restarts its own speaker")
+        marker("hi-fi/wall stereo pair shares one connection; changing a channel only restarts its own speaker")
+
+        first.command("open", processes, pos=[2, 101, 2])
+        first.command("tilt", processes, tilt=2)
+        first.command("close", processes)
+        wait_for("wall tilt reaches both listeners", lambda: all(client.read().get("voiceTilts") == {left: 0, right: 2} for client in clients), processes)
+        assert [client.read()["mediaConnections"] for client in clients] == connections, "Aiming opened another station connection"
+        for pos, radio, colour in (([2, 101, 0], left, 0x3344cc), ([2, 101, 2], right, 0xcc4433), ([2, 101, 0], left, 0x44aa66)):
+            console(f"item replace entity RadioTest1 weapon.mainhand with spatial_radio:speaker_grille[minecraft:dyed_color={colour}]")
+            wait_for("dyed grille reaches held slot", lambda: first.read().get("heldGrilleColor") == colour, processes)
+            first.command("use", processes, pos=pos)
+            wait_for("grille colour synchronizes to both clients", lambda: all(client.read().get("grilleColors", {}).get(radio) == colour for client in clients), processes)
+        console("item replace entity RadioTest1 weapon.mainhand with minecraft:air")
+        assert [client.read()["mediaConnections"] for client in clients] == connections, "Changing grilles opened another station connection"
+        marker("aiming and dyed grille swaps synchronize without another station connection")
 
         first.command("open", processes, pos=[2, 101, 0])
         first.command("configure", processes, station=station, enabled=False, volume=100)
@@ -231,6 +245,7 @@ def main():
         first.command("open", processes, pos=[2, 101, 2])
         assert first.read()["panel"]["volume"] == 50, "Linking or shared power overwrote individual volume"
         assert first.read()["panel"]["channel"] == "RIGHT", "Shared power overwrote individual channel"
+        assert first.read()["panel"]["tilt"] == 2, "Shared power overwrote wall aiming"
         first.command("configure", processes, station=station, enabled=True, volume=50)
         first.command("close", processes)
         baseline = [client.read().get("nonsilentReads", 0) for client in clients]

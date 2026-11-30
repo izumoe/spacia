@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": ["minecraft:string", "minecraft:string", "minecraft:string", "minecraft:string", "minecraft:iron_nugget"],
+  "result": {"id": "spatial_radio:speaker_grille", "count": 1}
+}

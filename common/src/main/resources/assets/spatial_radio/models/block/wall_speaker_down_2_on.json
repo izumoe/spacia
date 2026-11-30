@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/wall_speaker_down_2",
+  "textures": {
+    "front": "spatial_radio:block/bookshelf_speaker_front_on"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " Q ",
+    "BFB",
+    "III"
+  ],
+  "key": {
+    "Q": "minecraft:quartz",
+    "B": "minecraft:black_dye",
+    "F": "spatial_radio:floorstanding_speaker",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "spatial_radio:hifi_speaker",
+    "count": 1
+  }
+}

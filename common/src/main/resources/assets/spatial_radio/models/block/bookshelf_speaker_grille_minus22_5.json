@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/bookshelf_speaker_grille",
+  "elements": [
+    {"from":[3.25,0.25,2.75],"to":[12.75,11.75,3],"faces":{"north":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"south":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"east":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"west":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"up":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"down":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0}},"rotation":{"origin":[8,8,8],"axis":"y","angle":22.5}}
+  ]
+}

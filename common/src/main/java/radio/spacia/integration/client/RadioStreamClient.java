@@ -49,7 +49,7 @@ public final class RadioStreamClient {
         if (!bootstrap.station().equals(debugStation)) stopDebug();
         if (startStation(bootstrap) == null) return;
         debugStation = bootstrap.station();
-        accept(new RadioVoice(DEBUG, bootstrap.station(), bootstrap.x(), bootstrap.y(), bootstrap.z(), 100, -1, SpeakerChannel.MONO));
+        accept(new RadioVoice(DEBUG, bootstrap.station(), bootstrap.x(), bootstrap.y(), bootstrap.z(), 100, -1, SpeakerChannel.MONO, 0));
     }
 
     public static void accept(StationPlayback playback) {
@@ -143,7 +143,7 @@ public final class RadioStreamClient {
                 try {
                     var definition = voice.definition;
                     var input = session.timeline.openReader(definition.channel());
-                    voice.sound = SpatialAudio.play(new Vec3(definition.x(), definition.y(), definition.z()), input, definition.volume(), definition.direction());
+                    voice.sound = SpatialAudio.play(new Vec3(definition.x(), definition.y(), definition.z()), input, definition.volume(), definition.direction(), definition.tilt());
                     if (session.cancelled || session.timeline.generation() != generation) voice.stop();
                     else if (voice.sound.isStopped()) {
                         voice.stop();
@@ -185,7 +185,7 @@ public final class RadioStreamClient {
         Voice voice = VOICES.get(gain.radio());
         if (voice == null) return;
         var previous = voice.definition;
-        voice.definition = new RadioVoice(previous.radio(), previous.station(), previous.x(), previous.y(), previous.z(), gain.volume(), previous.direction(), previous.channel());
+        voice.definition = new RadioVoice(previous.radio(), previous.station(), previous.x(), previous.y(), previous.z(), gain.volume(), previous.direction(), previous.channel(), previous.tilt());
         if (voice.sound != null) voice.sound.setRadioVolume(gain.volume());
     }
 
@@ -200,7 +200,7 @@ public final class RadioStreamClient {
 
     private static boolean sameEmitter(RadioVoice first, RadioVoice second) {
         return first.station().equals(second.station()) && first.x() == second.x() && first.y() == second.y()
-                && first.z() == second.z() && first.direction() == second.direction() && first.channel() == second.channel();
+                && first.z() == second.z() && first.direction() == second.direction() && first.channel() == second.channel() && first.tilt() == second.tilt();
     }
 
     private static final class Voice {

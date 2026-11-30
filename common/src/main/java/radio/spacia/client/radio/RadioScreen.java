@@ -15,9 +15,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import radio.spacia.protocol.RadioConfigure;
 import radio.spacia.protocol.RadioChannelConfigure;
+import radio.spacia.protocol.RadioTiltConfigure;
 import radio.spacia.protocol.RadioError;
 import radio.spacia.protocol.RadioPanel;
 import radio.spacia.radio.SpeakerChannel;
+import radio.spacia.radio.WallSpeakerBlock;
 
 public final class RadioScreen extends Screen {
     private static Consumer<CustomPacketPayload> sender;
@@ -91,9 +93,10 @@ public final class RadioScreen extends Screen {
         var slider = addRenderableWidget(new VolumeSlider(left + 82, top + 28, panelWidth - 82));
         slider.active = data.editable();
         var groupName = data.groups().stream().filter(group -> group.id().equals(data.group())).findFirst();
+        boolean wall = minecraft.level.getBlockState(data.pos()).hasProperty(WallSpeakerBlock.TILT);
         var groupButton = addRenderableWidget(Button.builder(groupName.<Component>map(group -> Component.literal(group.name()))
                 .orElse(Component.translatable("spatial_radio.link_speakers")), button -> minecraft.gui.setScreen(new RadioGroupScreen(this)))
-                .bounds(left, top + 71, panelWidth - 82, 20).build());
+                .bounds(left, top + 71, panelWidth - (wall ? 142 : 82), 20).build());
         groupButton.active = data.editable();
         var channelButton = addRenderableWidget(Button.builder(Component.translatable(switch (data.channel()) {
             case MONO -> "spatial_radio.channel_mono";
@@ -107,8 +110,20 @@ public final class RadioScreen extends Screen {
                 case LEFT -> SpeakerChannel.RIGHT;
                 case RIGHT -> SpeakerChannel.MONO;
             }));
-        }).bounds(left + panelWidth - 76, top + 71, 76, 20).build());
+        }).bounds(left + panelWidth - (wall ? 136 : 76), top + 71, wall ? 60 : 76, 20).build());
         channelButton.active = data.editable();
+        if (wall) {
+            var down = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.aim_down"), button -> {
+                error = null; button.active = false;
+                send(new RadioTiltConfigure(data.pos(), data.radio(), data.tilt() - 1));
+            }).bounds(left + panelWidth - 70, top + 71, 32, 20).build());
+            down.active = data.editable() && data.tilt() > -2;
+            var up = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.aim_up"), button -> {
+                error = null; button.active = false;
+                send(new RadioTiltConfigure(data.pos(), data.radio(), data.tilt() + 1));
+            }).bounds(left + panelWidth - 32, top + 71, 32, 20).build());
+            up.active = data.editable() && data.tilt() < 2;
+        }
         int half = (panelWidth - 6) / 2;
         var mine = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.my_stations"), button -> {
             publicTab = false; page = 0; rebuildWidgets();

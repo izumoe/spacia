@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/wall_speaker_grille",
+  "elements": [
+    {"from":[3.75,3.75,3.25],"to":[12.25,12.25,3.5],"faces":{"north":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"south":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"east":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"west":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"up":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"down":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0}},"rotation":{"origin":[8,8,8],"x":-45.0,"y":-0.0,"z":0.0}}
+  ]
+}

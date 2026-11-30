@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_dye",
+  "category": "misc",
+  "group": "speaker_grilles",
+  "target": "spatial_radio:speaker_grille",
+  "dye": "#minecraft:dyes",
+  "result": {"id": "spatial_radio:speaker_grille"}
+}

@@ -12,9 +12,18 @@ import radio.spacia.integration.client.RadioStreamClient;
 import radio.spacia.protocol.*;
 import radio.spacia.client.radio.RadioScreen;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import radio.spacia.client.radio.SpeakerGrilleColors;
+import radio.spacia.radio.RadioContent;
 
 @EventBusSubscriber(modid = "spatial_radio", value = Dist.CLIENT)
 public final class SpatialRadioNeoForgeClient {
+    @SubscribeEvent
+    public static void registerColours(RegisterColorHandlersEvent.BlockTintSources event) {
+        event.register(SpeakerGrilleColors.SOURCES, RadioContent.RADIO, RadioContent.MULTIROOM,
+                RadioContent.BOOKSHELF, RadioContent.FLOORSTANDING, RadioContent.WALL, RadioContent.HIFI);
+    }
+
     @SubscribeEvent
     public static void registerCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(AudioCommands.root());

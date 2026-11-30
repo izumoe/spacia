@@ -8,6 +8,9 @@
       "radio.spacia.client.radio.RadioPlaybackLifecycleGameTest",
       "radio.spacia.client.audio.SpeakerAudioGameTest",
       "radio.spacia.radio.RadioBlockGameTest",
+      "radio.spacia.radio.HiFiSpeakerGameTest",
+      "radio.spacia.radio.SpeakerGrilleGameTest",
+      "radio.spacia.client.radio.WallPitchGameTest",
       "radio.spacia.client.radio.RadioGameplayGameTest",
       "radio.spacia.client.audio.RadioOcclusionGameTest"
     ]

@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/radio_grille",
+  "elements": [
+    {"from":[5.5,1,2.75],"to":[13,9,3],"faces":{"north":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"south":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"east":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"west":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"up":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0},"down":{"texture":"#cloth","uv":[0,0,16,16],"tintindex":0}},"rotation":{"origin":[8,8,8],"axis":"y","angle":-45}}
+  ]
+}

@@ -41,12 +41,15 @@ public final class SpatialRadioNeoForge {
         event.register(Registries.BLOCK, RadioContent.BOOKSHELF_ID, () -> RadioContent.BOOKSHELF);
         event.register(Registries.BLOCK, RadioContent.FLOORSTANDING_ID, () -> RadioContent.FLOORSTANDING);
         event.register(Registries.BLOCK, RadioContent.WALL_ID, () -> RadioContent.WALL);
+        event.register(Registries.BLOCK, RadioContent.HIFI_ID, () -> RadioContent.HIFI);
         event.register(Registries.BLOCK, RadioContent.STAND_ID, () -> RadioContent.STAND);
         event.register(Registries.ITEM, RadioContent.ID, () -> RadioContent.RADIO_ITEM);
         event.register(Registries.ITEM, RadioContent.MULTIROOM_ID, () -> RadioContent.MULTIROOM_ITEM);
         event.register(Registries.ITEM, RadioContent.BOOKSHELF_ID, () -> RadioContent.BOOKSHELF_ITEM);
         event.register(Registries.ITEM, RadioContent.FLOORSTANDING_ID, () -> RadioContent.FLOORSTANDING_ITEM);
         event.register(Registries.ITEM, RadioContent.WALL_ID, () -> RadioContent.WALL_ITEM);
+        event.register(Registries.ITEM, RadioContent.HIFI_ID, () -> RadioContent.HIFI_ITEM);
+        event.register(Registries.ITEM, RadioContent.GRILLE_ID, () -> RadioContent.GRILLE_ITEM);
         event.register(Registries.ITEM, RadioContent.STAND_ID, () -> RadioContent.STAND_ITEM);
         event.register(Registries.BLOCK_ENTITY_TYPE, RadioContent.ID, () -> RadioContent.RADIO_ENTITY);
     }
@@ -56,6 +59,7 @@ public final class SpatialRadioNeoForge {
             event.accept(RadioContent.RADIO_ITEM); event.accept(RadioContent.MULTIROOM_ITEM);
             event.accept(RadioContent.BOOKSHELF_ITEM); event.accept(RadioContent.FLOORSTANDING_ITEM); event.accept(RadioContent.STAND_ITEM);
             event.accept(RadioContent.WALL_ITEM);
+            event.accept(RadioContent.HIFI_ITEM); event.accept(RadioContent.GRILLE_ITEM);
         }
     }
 
@@ -72,6 +76,7 @@ public final class SpatialRadioNeoForge {
         registrar.playToClient(StationSilence.TYPE, StationSilence.CODEC);
         registrar.playToServer(RadioConfigure.TYPE, RadioConfigure.CODEC, (payload, context) -> RadioGameplay.configure((ServerPlayer)context.player(), payload));
         registrar.playToServer(RadioChannelConfigure.TYPE, RadioChannelConfigure.CODEC, (payload, context) -> RadioGameplay.channel((ServerPlayer)context.player(), payload));
+        registrar.playToServer(RadioTiltConfigure.TYPE, RadioTiltConfigure.CODEC, (payload, context) -> RadioGameplay.tilt((ServerPlayer)context.player(), payload));
         registrar.playToServer(StationSave.TYPE, StationSave.CODEC, (payload, context) -> RadioGameplay.save((ServerPlayer)context.player(), payload));
         registrar.playToServer(StationDelete.TYPE, StationDelete.CODEC, (payload, context) -> RadioGameplay.delete((ServerPlayer)context.player(), payload));
         registrar.playToServer(RadioLink.TYPE, RadioLink.CODEC, (payload, context) -> RadioGameplay.link((ServerPlayer)context.player(), payload));

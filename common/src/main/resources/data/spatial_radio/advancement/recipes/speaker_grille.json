@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_material": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": "minecraft:string"}]}
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {"recipes": "spatial_radio:speaker_grille"}
+    }
+  },
+  "requirements": [["has_material", "has_the_recipe"]],
+  "rewards": {"recipes": ["spatial_radio:speaker_grille", "spatial_radio:speaker_grille_dyed"]}
+}

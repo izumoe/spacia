@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/hifi_speaker_45",
+  "textures": {
+    "indicator": "minecraft:block/light_blue_concrete"
+  }
+}

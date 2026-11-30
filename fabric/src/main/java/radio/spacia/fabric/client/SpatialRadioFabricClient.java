@@ -9,10 +9,15 @@ import radio.spacia.protocol.*;
 import radio.spacia.client.radio.RadioScreen;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import radio.spacia.client.audio.AudioCommands;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry;
+import radio.spacia.client.radio.SpeakerGrilleColors;
+import radio.spacia.radio.RadioContent;
 
 public final class SpatialRadioFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        BlockColorRegistry.register(SpeakerGrilleColors.SOURCES, RadioContent.RADIO, RadioContent.MULTIROOM,
+                RadioContent.BOOKSHELF, RadioContent.FLOORSTANDING, RadioContent.WALL, RadioContent.HIFI);
         RadioScreen.initialize(ClientPlayNetworking::send);
         RadioStreamClient.initialize(ClientPlayNetworking::send);
         ClientPlayNetworking.registerGlobalReceiver(RadioBootstrap.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));

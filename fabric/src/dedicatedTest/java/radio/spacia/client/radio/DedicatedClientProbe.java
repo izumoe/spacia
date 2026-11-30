@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.api.ClientModInitializer;
@@ -32,15 +33,20 @@ import radio.spacia.client.audio.SpatialAudio;
 import radio.spacia.protocol.GroupSave;
 import radio.spacia.protocol.RadioConfigure;
 import radio.spacia.protocol.RadioChannelConfigure;
+import radio.spacia.protocol.RadioTiltConfigure;
 import radio.spacia.protocol.RadioVoice;
 import radio.spacia.protocol.RadioLink;
 import radio.spacia.protocol.StationSave;
 import radio.spacia.radio.SpeakerChannel;
+import radio.spacia.radio.RadioBlockEntity;
+import radio.spacia.radio.RadioContent;
+import net.minecraft.core.component.DataComponents;
 import radio.spacia.integration.client.RadioStreamClient;
 import radio.spacia.transport.MoqAudioClient;
 
 /** Test-only controller; all radio mutations travel through the real client connection. */
 public final class DedicatedClientProbe implements ClientModInitializer {
+    private static final List<BlockPos> ARENA_SPEAKERS = List.of(new BlockPos(2, 101, 0), new BlockPos(2, 101, 2), new BlockPos(2, 101, 4));
     private static final AtomicLong PCM_READS = new AtomicLong();
     private static final AtomicLong NONSILENT_READS = new AtomicLong();
     private static final AtomicLong MEDIA_CONNECTIONS = new AtomicLong();
@@ -141,6 +147,16 @@ public final class DedicatedClientProbe implements ClientModInitializer {
                 ClientPlayNetworking.send(new RadioChannelConfigure(panel.pos(), panel.radio(),
                         SpeakerChannel.valueOf(command.get("channel").getAsString())));
             }
+            case "tilt" -> {
+                var panel = ((RadioScreen)client.gui.screen()).data;
+                ClientPlayNetworking.send(new RadioTiltConfigure(panel.pos(), panel.radio(), command.get("tilt").getAsInt()));
+            }
+            case "use" -> {
+                var coordinates = command.getAsJsonArray("pos");
+                var pos = new BlockPos(coordinates.get(0).getAsInt(), coordinates.get(1).getAsInt(), coordinates.get(2).getAsInt());
+                client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+            }
             case "group" -> {
                 var panel = ((RadioScreen)client.gui.screen()).data;
                 ClientPlayNetworking.send(new GroupSave(panel.pos(), panel.radio(), null, command.get("name").getAsString()));
@@ -160,7 +176,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
 
     private boolean complete(Minecraft client) {
         return switch (command.get("action").getAsString()) {
-            case "open", "station", "configure", "channel", "group", "link" -> client.gui.screen() instanceof RadioScreen && client.gui.screen() != previousScreen;
+            case "open", "station", "configure", "channel", "tilt", "group", "link" -> client.gui.screen() instanceof RadioScreen && client.gui.screen() != previousScreen;
             case "disconnect" -> client.level == null;
             case "reconnect" -> client.level != null && client.player != null;
             default -> true;
@@ -178,6 +194,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
         status.addProperty("activeVoices", sounds.stream().filter(client.getSoundManager()::isActive).count());
         status.addProperty("soundStarts", soundStarts);
         var channels = new JsonObject();
+        var tilts = new JsonObject();
         var voicesField = RadioStreamClient.class.getDeclaredField("VOICES");
         voicesField.setAccessible(true);
         for (var entry : ((Map<?, ?>)voicesField.get(null)).entrySet()) {
@@ -185,8 +202,22 @@ public final class DedicatedClientProbe implements ClientModInitializer {
             definitionField.setAccessible(true);
             var definition = (RadioVoice)definitionField.get(entry.getValue());
             channels.addProperty(entry.getKey().toString(), definition.channel().name());
+            tilts.addProperty(entry.getKey().toString(), definition.tilt());
         }
         status.add("voiceChannels", channels);
+        status.add("voiceTilts", tilts);
+        var grilles = new JsonObject();
+        if (client.level != null) for (var pos : ARENA_SPEAKERS) {
+            if (client.level.getBlockEntity(pos) instanceof RadioBlockEntity radio && radio.hasGrille()) {
+                grilles.addProperty(radio.id().toString(), radio.grilleColor());
+            }
+        }
+        status.add("grilleColors", grilles);
+        if (client.player != null) {
+            var held = client.player.getMainHandItem();
+            var colour = held.get(DataComponents.DYED_COLOR);
+            status.addProperty("heldGrilleColor", held.is(RadioContent.GRILLE_ITEM) && colour != null ? colour.rgb() & 0xffffff : -1);
+        }
         status.addProperty("pcmReads", PCM_READS.get());
         status.addProperty("nonsilentReads", NONSILENT_READS.get());
         status.addProperty("mediaConnections", MEDIA_CONNECTIONS.get());
@@ -204,6 +235,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
             detail.addProperty("editable", panel.editable());
             detail.addProperty("volume", panel.volume());
             detail.addProperty("channel", panel.channel().name());
+            detail.addProperty("tilt", panel.tilt());
             var rows = new JsonArray();
             for (var station : panel.stations()) {
                 var row = new JsonObject();

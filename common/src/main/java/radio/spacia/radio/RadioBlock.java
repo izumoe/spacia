@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -21,33 +22,37 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.RotationSegment;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.util.Prediction;
 
 public class RadioBlock extends BaseEntityBlock {
+    public static final BooleanProperty COVERED = BooleanProperty.create("covered");
     private static final Map<RadioKind, VoxelShape[]> SHAPES = Map.of(
             RadioKind.RADIO, rotations(Shapes.or(Block.box(2, 0, 3, 14, 10, 13),
                     Block.box(5, 10, 6, 11, 13, 10), Block.box(12, 10, 9, 13, 16, 10))),
             RadioKind.MULTIROOM, rotations(Shapes.or(Block.box(4, 1, 4, 12, 9, 12), Block.box(5, 0, 5, 11, 1, 11))),
             RadioKind.BOOKSHELF, rotations(Block.box(3, 0, 3, 13, 12, 13)),
-            RadioKind.FLOORSTANDING, rotations(Shapes.or(Block.box(4, 1, 4, 12, 16, 12), Block.box(3, 0, 3, 13, 1, 13))));
+            RadioKind.FLOORSTANDING, rotations(Shapes.or(Block.box(4, 1, 4, 12, 16, 12), Block.box(3, 0, 3, 13, 1, 13))),
+            RadioKind.HIFI, rotations(Shapes.or(Block.box(4, 1, 3.25, 12, 16, 12), Block.box(3, 0, 3, 13, 1, 13))));
     private final RadioKind kind;
 
     public RadioBlock(BlockBehaviour.Properties properties, RadioKind kind) {
         super(properties);
         this.kind = Objects.requireNonNull(kind);
         registerDefaultState(stateDefinition.any().setValue(BlockStateProperties.ROTATION_16, 0)
-                .setValue(BlockStateProperties.LIT, false));
+                .setValue(BlockStateProperties.LIT, false).setValue(COVERED, false));
     }
 
     public RadioKind kind() { return kind; }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(BlockStateProperties.ROTATION_16, BlockStateProperties.LIT);
+        builder.add(BlockStateProperties.ROTATION_16, BlockStateProperties.LIT, COVERED);
     }
 
     @Override
@@ -108,9 +113,20 @@ public class RadioBlock extends BaseEntityBlock {
     }
 
     @Override
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+            InteractionHand hand, BlockHitResult hit) {
+        return stack.is(RadioContent.GRILLE_ITEM) ? InteractionResult.PASS : super.useItemOn(stack, state, level, pos, player, hand, hit);
+    }
+
+    @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof RadioBlockEntity radio) {
             radio.claim(player.getUUID());
+            if (player.isShiftKeyDown() && player.getMainHandItem().isEmpty() && radio.hasGrille()) {
+                if (!radio.canEdit(player.getUUID())) return InteractionResult.FAIL;
+                player.getInventory().placeItemBackInInventory(radio.replaceGrille(player.getUUID(), ItemStack.EMPTY), Prediction.SERVER_ONLY);
+                return InteractionResult.SUCCESS;
+            }
             RadioGameplay.open(serverPlayer, radio);
         }
         return InteractionResult.SUCCESS;

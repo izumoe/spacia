@@ -1,5 +1,14 @@
 # Development changelog
 
+## Hi-fi cabinets, grilles and wall aiming
+
+- Add a black hi-fi tower with recessed drivers, a separate tweeter and floor spikes, craftable by upgrading a floorstanding speaker.
+- Add removable fabric grilles for every radio and speaker, covering broad panels rather than individual drivers. Dye or mix colours in crafting; use to fit or swap a grille, and sneak with an empty hand to remove it.
+- Preserve grille colours through saves, chunk updates and drops; keep fitting and removal restricted to the speaker owner.
+- Aim wall speakers up or down in 22.5-degree steps, through placement or compact Up/Down controls. Models, collision and the audio beam follow the angle.
+- Verify hi-fi/wall stereo playback, aiming, grille colour swaps and recovery with two clients on packaged Fabric and NeoForge servers, including redirected AAC streams.
+- Check compound model geometry in CI and exercise crafting, permissions, persistence, rendering and tilted audio through native game tests.
+
 ## NeoForge player joins
 
 - Fix spawn crashes when Fabric players join NeoForge by handling configuration handshakes on the server thread.

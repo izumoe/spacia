@@ -40,6 +40,8 @@ jobs:
         shell: bash
       - name: Verify packaged dependencies and native loading
         run: python scripts/verify_artifacts.py
+      - name: Verify speaker model geometry
+        run: python -m unittest discover -s scripts/tests
       - name: Install headless graphics
         if: runner.os == 'Linux'
         run: |

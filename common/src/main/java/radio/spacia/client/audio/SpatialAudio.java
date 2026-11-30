@@ -24,11 +24,11 @@ public final class SpatialAudio {
     }
 
     public static PcmSound play(Vec3 position, PcmBuffer buffer, int volume) {
-        return play(position, buffer, volume, -1);
+        return play(position, buffer, volume, -1, 0);
     }
 
-    public static PcmSound play(Vec3 position, PcmInput input, int volume, int direction) {
-        PcmSound sound = new PcmSound(position, CompletableFuture.completedFuture(new PcmAudioStream(input)), direction);
+    public static PcmSound play(Vec3 position, PcmInput input, int volume, int direction, int tilt) {
+        PcmSound sound = new PcmSound(position, CompletableFuture.completedFuture(new PcmAudioStream(input)), direction, tilt);
         sound.setRadioVolume(volume);
         if (Minecraft.getInstance().getSoundManager().play(sound) == net.minecraft.client.sounds.SoundEngine.PlayResult.NOT_STARTED) {
             sound.stopPlayback();

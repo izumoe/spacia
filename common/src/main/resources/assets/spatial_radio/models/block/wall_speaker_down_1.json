@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/wall_speaker",
+  "elements": [
+    {"from":[3.5,3.5,3.5],"to":[12.5,12.5,12.5],"faces":{"down":{"texture":"#case","uv":[0,0,16,16]},"up":{"texture":"#case","uv":[0,0,16,16]},"north":{"texture":"#front","uv":[0,0,16,16]},"south":{"texture":"#case","uv":[0,0,16,16]},"west":{"texture":"#case","uv":[0,0,16,16]},"east":{"texture":"#case","uv":[0,0,16,16]}},"rotation":{"origin":[8,8,8],"x":-22.5,"y":-0.0,"z":0.0}}
+  ]
+}

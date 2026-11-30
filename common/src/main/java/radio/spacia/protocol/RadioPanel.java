@@ -13,12 +13,13 @@ import radio.spacia.radio.SpeakerChannel;
 
 /** A player's station picker; other owners' stream URLs never enter this packet. */
 public record RadioPanel(BlockPos pos, UUID radio, UUID station, boolean enabled, int volume,
-                         boolean editable, boolean open, List<StationInfo> stations, UUID group, List<GroupInfo> groups, SpeakerChannel channel) implements CustomPacketPayload {
+                         boolean editable, boolean open, List<StationInfo> stations, UUID group, List<GroupInfo> groups, SpeakerChannel channel, int tilt) implements CustomPacketPayload {
     public static final Type<RadioPanel> TYPE = new Type<>(Identifier.fromNamespaceAndPath("spatial_radio", "panel"));
     public static final StreamCodec<FriendlyByteBuf, RadioPanel> CODEC = CustomPacketPayload.codec(RadioPanel::write, RadioPanel::read);
 
     public RadioPanel {
         pos = pos.immutable(); Objects.requireNonNull(radio); Objects.requireNonNull(channel); RadioPackets.checkVolume(volume);
+        if (tilt < -2 || tilt > 2) throw new IllegalArgumentException("Invalid wall speaker tilt");
         stations = List.copyOf(stations);
         if (stations.size() > 256) throw new IllegalArgumentException("Too many station rows");
         groups = List.copyOf(groups);
@@ -35,7 +36,7 @@ public record RadioPanel(BlockPos pos, UUID radio, UUID station, boolean enabled
         RadioPackets.writeOptionalId(buffer, group);
         buffer.writeVarInt(groups.size());
         for (var entry : groups) buffer.writeUUID(entry.id()).writeUtf(entry.name(), 48);
-        buffer.writeByte(channel.id());
+        buffer.writeByte(channel.id()).writeByte(tilt);
     }
     private static RadioPanel read(FriendlyByteBuf buffer) {
         BlockPos pos = buffer.readBlockPos(); UUID radio = buffer.readUUID(), station = RadioPackets.readOptionalId(buffer);
@@ -52,7 +53,7 @@ public record RadioPanel(BlockPos pos, UUID radio, UUID station, boolean enabled
         if (groupCount < 0 || groupCount > 32) throw new IllegalArgumentException("Too many speaker groups");
         var groups = new ArrayList<GroupInfo>(groupCount);
         for (int i = 0; i < groupCount; i++) groups.add(new GroupInfo(buffer.readUUID(), buffer.readUtf(48)));
-        return new RadioPanel(pos, radio, station, enabled, volume, editable, open, rows, group, groups, SpeakerChannel.fromId(buffer.readUnsignedByte()));
+        return new RadioPanel(pos, radio, station, enabled, volume, editable, open, rows, group, groups, SpeakerChannel.fromId(buffer.readUnsignedByte()), buffer.readByte());
     }
     @Override public Type<RadioPanel> type() { return TYPE; }
 

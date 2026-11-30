@@ -3,9 +3,15 @@ package radio.spacia.radio;
 import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -20,6 +26,7 @@ public final class RadioBlockEntity extends BlockEntity {
     private boolean enabled;
     private int volume = 100;
     private SpeakerChannel channel = SpeakerChannel.MONO;
+    private ItemStack grille = ItemStack.EMPTY;
 
     public RadioBlockEntity(BlockPos pos, BlockState state) { super(RadioContent.RADIO_ENTITY, pos, state); }
 
@@ -31,6 +38,11 @@ public final class RadioBlockEntity extends BlockEntity {
     public boolean enabled() { return enabled; }
     public int volume() { return volume; }
     public SpeakerChannel channel() { return channel; }
+    public boolean hasGrille() { return !grille.isEmpty(); }
+    public int grilleColor() {
+        var colour = grille.get(DataComponents.DYED_COLOR);
+        return colour == null ? 0x202020 : colour.rgb() & 0xffffff;
+    }
     public boolean canEdit(UUID player) { return owner != null && owner.equals(player); }
 
     public void claim(UUID player) {
@@ -66,6 +78,28 @@ public final class RadioBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    /** The block owns one grille; callers keep ownership of the supplied stack. */
+    public ItemStack replaceGrille(UUID player, ItemStack replacement) {
+        if (!canEdit(player)) throw new SecurityException("Radio belongs to another player");
+        if (!replacement.isEmpty() && !replacement.is(RadioContent.GRILLE_ITEM)) throw new IllegalArgumentException("Expected a speaker grille");
+        ItemStack previous = grille;
+        grille = replacement.copyWithCount(1);
+        setChanged();
+        if (level instanceof ServerLevel) {
+            updateCoveredState();
+            var state = getBlockState();
+            level.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_CLIENTS);
+        }
+        return previous;
+    }
+
+    private void updateCoveredState() {
+        var state = getBlockState();
+        if (state.getValue(RadioBlock.COVERED) != hasGrille()) {
+            level.setBlock(worldPosition, state.setValue(RadioBlock.COVERED, hasGrille()), Block.UPDATE_ALL);
+        }
+    }
+
     private void changed() {
         setChanged();
         if (level instanceof ServerLevel && getBlockState().getValue(BlockStateProperties.LIT) != enabled) {
@@ -75,6 +109,7 @@ public final class RadioBlockEntity extends BlockEntity {
 
     @Override
     protected void loadAdditional(ValueInput input) {
+        int previousColour = grilleColor();
         boolean registered = level instanceof ServerLevel && !isRemoved();
         if (registered) RadioGameplay.remove(this);
         super.loadAdditional(input);
@@ -87,7 +122,14 @@ public final class RadioBlockEntity extends BlockEntity {
         try { channel = SpeakerChannel.fromId(input.getIntOr("channel", 0)); }
         catch (IllegalArgumentException invalidChannel) { channel = SpeakerChannel.MONO; }
         enabled = owner != null && station != null && input.getBooleanOr("enabled", false);
-        if (registered) RadioGameplay.add(this);
+        grille = input.read("grille", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY);
+        if (!grille.isEmpty()) grille = grille.is(RadioContent.GRILLE_ITEM) ? grille.copyWithCount(1) : ItemStack.EMPTY;
+        if (registered) { updateCoveredState(); RadioGameplay.add(this); }
+        else if (level != null && level.isClientSide() && previousColour != grilleColor()) {
+            // A colour swap leaves the block state unchanged but still changes its baked vertex colours.
+            var state = getBlockState();
+            level.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_CLIENTS);
+        }
     }
 
     @Override
@@ -100,12 +142,25 @@ public final class RadioBlockEntity extends BlockEntity {
         output.putBoolean("enabled", enabled);
         output.putInt("volume", volume);
         output.putInt("channel", channel.id());
+        output.store("grille", ItemStack.OPTIONAL_CODEC, grille);
+    }
+
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries) { return saveCustomOnly(registries); }
+
+    @Override public ClientboundBlockEntityDataPacket getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
+
+    @Override public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        if (level instanceof ServerLevel && !grille.isEmpty()) {
+            ItemStack removed = grille; grille = ItemStack.EMPTY;
+            Block.popResource(level, pos, removed);
+        }
     }
 
     @Override
     public void setLevel(Level level) {
         super.setLevel(level);
-        if (level instanceof ServerLevel) RadioGameplay.add(this);
+        if (level instanceof ServerLevel) { updateCoveredState(); RadioGameplay.add(this); }
     }
 
     @Override
