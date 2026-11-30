@@ -1,0 +1,82 @@
+JAAD fixture investigation results
+Date: 2026-11-30
+Command: experiments/jaad/run.sh
+Runtime: JDK 25, macOS arm64, existing native Opus pipeline
+JVM: --enable-native-access=ALL-UNNAMED -Dorg.lwjgl.system.memoryBackend=ffm -Djoml.nounsafe=true
+
+Pinned sources and artifact SHA-256:
+dieter dieterstueken/JAADec 87fcec667e7ea17dea869627432f2a07f418914f
+vavi umjammer/vavi-sound-aac e4dcdaf272a8ec8ce4c598d2df105f85e437b9cb
+jcodec jcodec/jcodec 4ba922aca445c4df59f99e183c79d0538e5cb53f
+sfuhrm de/sfuhrm/jaad/0.8.7/jaad-0.8.7.jar f6a179169c390e939d737435268406ff6d681af6c6e50a219ce473318174037f
+jse io/github/jseproject/jse-spi-aac/1.1.0/jse-spi-aac-1.1.0.jar 93589fc06584baaaddd6eb3c0ea1afd1d833dd308d176bb7dfa63262442316a1
+
+Candidate: dieter
+METRIC tone-stereo.aac channel=0 opusFrames=52 pitch=440.0000 energy=4203834
+METRIC tone-stereo.aac channel=1 opusFrames=52 pitch=440.0000 energy=4203985
+PASS tone-stereo.aac
+METRIC tone-mono.aac channel=0 opusFrames=52 pitch=881.4286 energy=8324413
+PASS tone-mono.aac
+METRIC tone-stereo-22050.aac channel=0 opusFrames=53 pitch=661.4286 energy=4213882
+METRIC tone-stereo-22050.aac channel=1 opusFrames=53 pitch=661.4286 energy=4213598
+PASS tone-stereo-22050.aac
+METRIC tone-he.aac channel=0 opusFrames=58 pitch=661.4286 energy=4066378
+METRIC tone-he.aac channel=1 opusFrames=58 pitch=661.4286 energy=4066378
+PASS tone-he.aac
+METRIC tone-he-v2.aac channel=0 opusFrames=58 pitch=344.2857 energy=1991096
+FAIL tone-he-v2.aac: java.lang.AssertionError: pitch must remain within 10 Hz: 344.2857142857143
+METRIC tone-split.aac channel=0 opusFrames=52 pitch=440.0000 energy=8290499
+METRIC tone-split.aac channel=1 opusFrames=52 pitch=880.0000 energy=8302989
+PASS tone-split.aac
+SUMMARY dieter: 5/6 fixture gates passed
+
+Candidate: vavi
+METRIC tone-stereo.aac channel=0 opusFrames=52 pitch=0.0000 energy=0
+FAIL tone-stereo.aac: java.lang.AssertionError: decoded audio must be audible
+FAIL tone-mono.aac: java.lang.AssertionError: decoded channel count
+METRIC tone-stereo-22050.aac channel=0 opusFrames=53 pitch=4.2857 energy=0
+FAIL tone-stereo-22050.aac: java.lang.AssertionError: decoded audio must be audible
+FAIL tone-he.aac: java.lang.AssertionError: decoded sample rate: 22050
+FAIL tone-he-v2.aac: java.lang.AssertionError: decoded sample rate: 22050
+METRIC tone-split.aac channel=0 opusFrames=52 pitch=0.0000 energy=0
+FAIL tone-split.aac: java.lang.AssertionError: decoded audio must be audible
+SUMMARY vavi: 0/6 fixture gates passed
+
+Candidate: jcodec
+METRIC tone-stereo.aac channel=0 opusFrames=52 pitch=0.0000 energy=0
+FAIL tone-stereo.aac: java.lang.AssertionError: decoded audio must be audible
+METRIC tone-mono.aac channel=0 opusFrames=52 pitch=65.7143 energy=378686
+FAIL tone-mono.aac: java.lang.AssertionError: pitch must remain within 10 Hz: 65.71428571428571
+METRIC tone-stereo-22050.aac channel=0 opusFrames=53 pitch=1.4286 energy=1
+FAIL tone-stereo-22050.aac: java.lang.AssertionError: decoded audio must be audible
+FAIL tone-he.aac: java.io.IOException: JAAD rejected AAC frame
+FAIL tone-he-v2.aac: java.io.IOException: JAAD rejected AAC frame
+METRIC tone-split.aac channel=0 opusFrames=52 pitch=0.0000 energy=0
+FAIL tone-split.aac: java.lang.AssertionError: decoded audio must be audible
+SUMMARY jcodec: 0/6 fixture gates passed
+
+Candidate: sfuhrm
+METRIC tone-stereo.aac channel=0 opusFrames=52 pitch=0.0000 energy=0
+FAIL tone-stereo.aac: java.lang.AssertionError: decoded audio must be audible
+METRIC tone-mono.aac channel=0 opusFrames=52 pitch=65.7143 energy=378686
+FAIL tone-mono.aac: java.lang.AssertionError: pitch must remain within 10 Hz: 65.71428571428571
+METRIC tone-stereo-22050.aac channel=0 opusFrames=53 pitch=4.2857 energy=0
+FAIL tone-stereo-22050.aac: java.lang.AssertionError: decoded audio must be audible
+FAIL tone-he.aac: java.io.IOException: JAAD rejected AAC frame
+FAIL tone-he-v2.aac: java.io.IOException: JAAD rejected AAC frame
+METRIC tone-split.aac channel=0 opusFrames=52 pitch=0.0000 energy=0
+FAIL tone-split.aac: java.lang.AssertionError: decoded audio must be audible
+SUMMARY sfuhrm: 0/6 fixture gates passed
+
+Candidate: jse
+METRIC tone-stereo.aac channel=0 opusFrames=52 pitch=0.0000 energy=0
+FAIL tone-stereo.aac: java.lang.AssertionError: decoded audio must be audible
+METRIC tone-mono.aac channel=0 opusFrames=52 pitch=65.7143 energy=378686
+FAIL tone-mono.aac: java.lang.AssertionError: pitch must remain within 10 Hz: 65.71428571428571
+METRIC tone-stereo-22050.aac channel=0 opusFrames=53 pitch=4.2857 energy=0
+FAIL tone-stereo-22050.aac: java.lang.AssertionError: decoded audio must be audible
+FAIL tone-he.aac: java.io.IOException: JAAD rejected AAC frame
+FAIL tone-he-v2.aac: java.io.IOException: JAAD rejected AAC frame
+METRIC tone-split.aac channel=0 opusFrames=52 pitch=0.0000 energy=0
+FAIL tone-split.aac: java.lang.AssertionError: decoded audio must be audible
+SUMMARY jse: 0/6 fixture gates passed

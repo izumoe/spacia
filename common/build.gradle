@@ -73,3 +73,57 @@ test {
 
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
+sourceSets {
+    codecPrototype {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    codecPrototypeTest {
+        compileClasspath += sourceSets.codecPrototype.output + sourceSets.codecPrototype.compileClasspath
+        runtimeClasspath += sourceSets.codecPrototype.output + sourceSets.codecPrototype.runtimeClasspath
+        resources.srcDirs(sourceSets.test.resources.srcDirs)
+    }
+}
+
+configurations.codecPrototypeTestImplementation.extendsFrom(configurations.testImplementation)
+configurations.codecPrototypeTestRuntimeOnly.extendsFrom(configurations.testRuntimeOnly)
+
+dependencies {
+    codecPrototypeImplementation('io.github.jaredmdobson:concentus:1.0.2')
+}
+
+tasks.register('codecPrototypeTest', Test) {
+    description = 'Compare isolated codec candidates against the production codecs.'
+    group = 'verification'
+    testClassesDirs = sourceSets.codecPrototypeTest.output.classesDirs
+    classpath = sourceSets.codecPrototypeTest.runtimeClasspath
+    useJUnitPlatform()
+    jvmArgs('--enable-native-access=ALL-UNNAMED')
+    systemProperty('org.lwjgl.system.memoryBackend', 'ffm')
+    systemProperty('joml.nounsafe', 'true')
+}
+
+tasks.register('codecPrototypeBenchmark', JavaExec) {
+    description = 'Measure codec candidates without changing the mod runtime.'
+    group = 'verification'
+    classpath = sourceSets.codecPrototype.runtimeClasspath
+    mainClass = 'radio.spacia.codecs.ConcentusBenchmark'
+    jvmArgs('--enable-native-access=ALL-UNNAMED')
+    systemProperty('org.lwjgl.system.memoryBackend', 'ffm')
+    systemProperty('joml.nounsafe', 'true')
+}
+
+tasks.register('codecPrototypeClasspath') {
+    description = 'Export the compiled production classpath for standalone codec probes.'
+    group = 'verification'
+    dependsOn(tasks.named('classes'))
+    def destination = rootProject.layout.buildDirectory.file('codec-prototypes/common-runtime-classpath.txt')
+    inputs.files(sourceSets.main.runtimeClasspath)
+    outputs.file(destination)
+    doLast {
+        def target = destination.get().asFile
+        target.parentFile.mkdirs()
+        target.text = sourceSets.main.runtimeClasspath.asPath
+    }
+}
