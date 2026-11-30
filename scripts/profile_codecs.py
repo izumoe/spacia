@@ -250,8 +250,8 @@ def main():
     parser.add_argument("--scenario", choices=("native-1", "native-4", "concentus-1", "concentus-4"))
     parser.add_argument("--skip-build", action="store_true")
     args = parser.parse_args()
-    if args.seconds < 5 or args.warmup < 0 or args.repeats < 1:
-        parser.error("Use seconds >= 5, warmup >= 0 and repeats >= 1")
+    if not 5 <= args.seconds <= 180 or args.warmup < 0 or args.repeats < 1:
+        parser.error("Use seconds between 5 and 180, warmup >= 0 and repeats >= 1")
     if not JAVA.is_file():
         parser.error("Set JAVA_HOME to Java 25")
     if not args.skip_build:

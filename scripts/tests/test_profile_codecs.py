@@ -1,6 +1,8 @@
 import copy
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -33,6 +35,18 @@ def results(codec="native", stations=4, seconds=45):
 
 
 class CodecProfileTest(unittest.TestCase):
+    def test_cli_rejects_out_of_range_windows_before_java_lookup(self):
+        script = Path(__file__).resolve().parents[1] / "profile_codecs.py"
+        with tempfile.TemporaryDirectory() as directory:
+            environment = {**os.environ, "JAVA_HOME": str(Path(directory) / "missing-jdk")}
+            for seconds in (4, 181):
+                result = subprocess.run([sys.executable, str(script), "--seconds", str(seconds), "--skip-build"],
+                                        env=environment, capture_output=True, text=True)
+                with self.subTest(seconds=seconds):
+                    self.assertEqual(2, result.returncode)
+                    self.assertIn("Use seconds", result.stderr)
+                    self.assertNotIn("Set JAVA_HOME", result.stderr)
+
     def test_alternates_codec_order_between_repeats(self):
         self.assertEqual([("native", 1, 1), ("native", 4, 1), ("concentus", 1, 1), ("concentus", 4, 1),
                           ("concentus", 1, 2), ("concentus", 4, 2), ("native", 1, 2), ("native", 4, 2)],
