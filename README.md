@@ -52,13 +52,15 @@ Gameplay shares one server ingest per saved station and one client subscription,
 
 ## Verification and limits
 
+[GitHub CI](https://github.com/izumoe/spacia/actions/workflows/build.yml) builds both loaders, runs tests and checks packaged native loading on Linux x64, Windows x64 and macOS arm64. Linux also runs the client game tests under Xvfb. Test reports, game logs and screenshots are retained for seven days. Live-station tests remain opt-in.
+
 The deterministic suite covers PCM behavior, codec round trips, HTTP restrictions and cancellation, real moq-lite authorization and packet loss, and the complete HTTP-to-decoded-PCM path. The optional `SPATIAL_RADIO_LIVE_SMOKE=true ./gradlew :common:test --tests '*LiveIngestTest' --rerun-tasks` fetches and encodes a short live stream and discards its output.
 
 Run `./gradlew :fabric:runClientGameTest` for real world checks: station/group screens, ownership, saving and reopening, crafting, drops, all 16 angles, directional audio, 32 sound channels, wool and cleanup. `SPATIAL_RADIO_LIVE_SMOKE=true ./gradlew :fabric:runClientGameTest` also plays a live station through six linked speakers and checks pause recovery, exhausted sound-handle recovery and wool blocking. The game opens and closes automatically; its temporary worlds and screenshots live under `fabric/build/run/clientGameTest`. Completion checks reject interrupted runs.
 
 Packaged Fabric and NeoForge dedicated servers pass local playback checks with two production Fabric clients on macOS arm64. These verify actual nonzero PCM, private/public stations, linked controls, forced media reconnect and player disconnect/rejoin. MP3, live AAC-LC and live HE-AAC paths pass. See [dedicated-server testing](docs/testing-dedicated.md) for reproduction and limits.
 
-Both development clients start. Fabric world checks pass with and without Sound Physics Remastered 1.5.4, including the live stream path. Subjective listening, reload/device switching, packaged NeoForge client playback, remote hosting and long-running resource measurements remain unverified. The Fabric game-test launcher emits upstream development warnings, including unavailable Realms authentication. Linux and Windows execution is configured in CI but has not been run from this workspace. The moq-lite binding has no macOS Intel binary.
+Both development clients start. Fabric world checks pass with and without Sound Physics Remastered 1.5.4, including the live stream path. Subjective listening, reload/device switching, packaged NeoForge client playback, remote hosting and long-running resource measurements remain unverified. The Fabric game-test launcher emits upstream development warnings, including unavailable Realms authentication. The moq-lite binding has no macOS Intel binary.
 
 Shared Java code lives in `common`. A small Kotlin bridge wraps the coroutine-based moq-lite binding. Loader-specific hooks live in `fabric` and `neoforge`. See the [implementation plan](docs/implementation-plan.md), [gameplay decisions](docs/decisions/0007-radio-gameplay.md) and [playback decisions](docs/decisions/0008-shared-speaker-playback.md).
 

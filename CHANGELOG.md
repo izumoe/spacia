@@ -1,5 +1,11 @@
 # Development changelog
 
+## GitHub CI
+
+- Build both loaders, run tests and verify packaged native loading on Linux x64, Windows x64 and macOS arm64.
+- Run client game tests under Xvfb on Linux and retain test reports, screenshots and logs.
+- Verify the first public repository run on all three platforms, including all five Linux game checks.
+
 ## AAC and automatic recovery
 
 - Accept direct AAC/ADTS streams alongside MP3, including LC, HE-AAC and HE-AACv2.

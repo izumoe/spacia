@@ -1,6 +1,6 @@
 # 0003: Bounded MP3/AAC ingest and Opus transcoding
 
-Status: implemented prototype; macOS arm64 verified
+Status: implemented prototype; codec/native tests verified on macOS arm64, Linux x64 and Windows x64
 
 Use Apache HttpClient 5.6.5 for HTTP(S), JLayer 1.0.1 for incremental MP3 decoding, and LWJGL Opus 3.4.3 for native encoding and decoding. These coordinates were verified against Maven Central. LWJGL matches Minecraft's existing 3.4.3 core. The libraries declare Apache-2.0, LGPL, and BSD licenses respectively; release packaging must retain their notices and satisfy the applicable distribution requirements. The generated test-tone fixture contains no third-party recording.
 
@@ -20,4 +20,4 @@ Verification: real generated 44.1 kHz stereo MP3 to 48 kHz Opus and native decod
 
 AAC verification includes generated LC mono/stereo, HE-AAC and HE-AACv2 sine waves with pitch and energy checks after real Opus decoding; real chunked HTTP-to-moq-lite-to-PCM delivery; corruption and implicit LC-to-HE format-change rejection; blocked-read cancellation; and tagged MP3/AAC over ICY HTTP. Fixture generation commands are retained beside the fixtures. Opt-in live tests cover Radio France MP3, AAC-LC and HE-AAC. Two real Minecraft clients also receive AAC from each packaged dedicated-server loader.
 
-Limits: direct MP3 and AAC/ADTS only; no ADIF, MP4, HLS, playlists, multichannel output or midstream format changes. Input headers and decoded PCM must stay within 8 to 48 kHz. Linear interpolation still needs listening comparison with a production-quality resampler. Legacy `ICY 200 OK` status lines are unsupported. DNS uses the JVM resolver, whose own lookup duration is not controlled by HTTP connect/read timeouts; a stalled resolver can hold one of the bounded workers. Long-run leak testing and Windows/Linux native execution remain release checks. Short live smoke proves connectivity and encoding, not a long-running memory plateau.
+Limits: direct MP3 and AAC/ADTS only; no ADIF, MP4, HLS, playlists, multichannel output or midstream format changes. Input headers and decoded PCM must stay within 8 to 48 kHz. Linear interpolation still needs listening comparison with a production-quality resampler. Legacy `ICY 200 OK` status lines are unsupported. DNS uses the JVM resolver, whose own lookup duration is not controlled by HTTP connect/read timeouts; a stalled resolver can hold one of the bounded workers. Long-run leak testing and packaged dedicated-server gameplay on Windows/Linux remain release checks. Short live smoke proves connectivity and encoding, not a long-running memory plateau.

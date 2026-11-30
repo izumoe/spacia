@@ -26,11 +26,11 @@ Tests force actual native media closure, require a new authenticated connection 
 
 ## Packaging and checks
 
-The Maven Central JVM jar contains native libraries for macOS arm64, Linux arm64/x86-64 and Windows x86-64. It does not contain macOS x86-64. Only macOS arm64 execution has been verified here. The binding requests JNA 5.19.1; Minecraft's JNA 5.17.0 is used to avoid two JNA runtimes, and the native endpoint smoke test passes with that version. Other platforms need execution checks before being advertised as supported.
+The Maven Central JVM jar contains native libraries for macOS arm64, Linux arm64/x86-64 and Windows x86-64. It does not contain macOS x86-64. Native codec/transport tests and packaged dependency checks pass on macOS arm64, Linux x86-64 and Windows x86-64 in GitHub CI. Linux arm64 execution remains unverified. The binding requests JNA 5.19.1; Minecraft's JNA 5.17.0 is used to avoid two JNA runtimes, and the native endpoint smoke tests pass with that version.
 
 The binding is MIT OR Apache-2.0. Its transitive Kotlin, coroutines, JNA and bundled Rust dependencies require retained notices when distributing jars. Dependencies are resolved from the published artifacts without copying upstream source.
 
-Tests cover frame bounds and metadata, one-use/expired/revoked capabilities, capacity limits, certificate pin rejection, real network frame delivery, station authorization, reconnect with a fresh capability, UDP listener release and delivery through a real UDP proxy with deterministic packet loss and delay. Sustained congestion, cross-platform execution and prolonged native memory measurements remain release gates.
+Tests cover frame bounds and metadata, one-use/expired/revoked capabilities, capacity limits, certificate pin rejection, real network frame delivery, station authorization, reconnect with a fresh capability, UDP listener release and delivery through a real UDP proxy with deterministic packet loss and delay. Sustained congestion, packaged dedicated-server gameplay on Windows/Linux and prolonged native memory measurements remain release gates.
 
 References:
 
