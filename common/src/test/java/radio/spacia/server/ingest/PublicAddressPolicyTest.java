@@ -11,7 +11,7 @@ class PublicAddressPolicyTest {
         }
     }
     @Test void acceptsOrdinaryPublicAddresses() throws Exception {
-        for (String ip : new String[]{"8.8.8.8", "1.1.1.1", "172.32.1.1", "2606:4700:4700::1111"}) {
+        for (String ip : new String[]{"8.8.8.8", "1.1.1.1", "172.32.1.1", "192.0.1.1", "192.0.3.1", "192.0.255.255", "192.2.1.1", "2606:4700:4700::1111"}) {
             assertTrue(PublicAddressPolicy.isPublic(InetAddress.getByName(ip)), ip);
         }
     }

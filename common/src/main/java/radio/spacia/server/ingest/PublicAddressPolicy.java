@@ -14,7 +14,7 @@ public final class PublicAddressPolicy {
             return !(a == 0 || a == 10 || a == 127 || a >= 224
                     || a == 100 && second >= 64 && second <= 127
                     || a == 169 && second == 254 || a == 172 && second >= 16 && second <= 31
-                    || a == 192 && (second == 168 || second == 0)
+                    || a == 192 && (second == 168 || second == 0 && (third == 0 || third == 2))
                     || a == 192 && second == 88 && third == 99
                     || a == 198 && (second == 18 || second == 19 || second == 51 && third == 100)
                     || a == 203 && second == 0 && third == 113);
