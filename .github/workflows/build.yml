@@ -49,6 +49,28 @@ jobs:
           ALSOFT_DRIVERS: 'null'
           LIBGL_ALWAYS_SOFTWARE: 'true'
         run: xvfb-run -a ./gradlew :fabric:runClientGameTest --stacktrace --max-workers=2
+      - name: Upload Fabric mod
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v5
+        with:
+          name: fabric
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            fabric/build/libs/*.jar
+            !fabric/build/libs/*-sources.jar
+      - name: Upload NeoForge mod
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v5
+        with:
+          name: neoforge
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            neoforge/build/libs/*.jar
+            !neoforge/build/libs/*-sources.jar
       - name: Upload test reports and game logs
         if: always()
         uses: actions/upload-artifact@v5
