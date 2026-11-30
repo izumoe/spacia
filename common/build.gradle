@@ -57,3 +57,18 @@ sourceSets.configureEach {
         }
     }
 }
+
+dependencies {
+    testImplementation(platform('org.junit:junit-bom:6.0.3'))
+    testImplementation('org.junit.jupiter:junit-jupiter')
+    testRuntimeOnly('org.junit.platform:junit-platform-launcher')
+}
+
+test {
+    useJUnitPlatform()
+    jvmArgs('--enable-native-access=ALL-UNNAMED')
+    systemProperty('org.lwjgl.system.memoryBackend', 'ffm')
+}
+
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath

@@ -47,3 +47,10 @@ sourceSets.configureEach {
         }
     }
 }
+
+configurations.mediaLibraries.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+    def id = artifact.moduleVersion.id
+    def coordinate = "${id.group}:${artifact.name}:${id.version}"
+    if (artifact.classifier) coordinate += ":${artifact.classifier}"
+    dependencies.add('include', coordinate) { transitive = false }
+}

@@ -38,3 +38,5 @@ tasks.named('sourcesJar', Jar) {
     dependsOn(configurations.commonResources)
     from(configurations.commonResources)
 }
+
+kotlin.sourceSets.main.kotlin.srcDir(project(':common').file('src/main/kotlin'))

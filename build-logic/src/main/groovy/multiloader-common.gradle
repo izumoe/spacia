@@ -1,4 +1,7 @@
-plugins { id 'java-library' }
+plugins {
+    id 'java-library'
+    id 'org.jetbrains.kotlin.jvm'
+}
 
 base { archivesName = "${mod_id}-${project.name}-${minecraft_version}" }
 java {
@@ -14,3 +17,40 @@ processResources {
     inputs.properties(properties)
     filesMatching(['fabric.mod.json', 'META-INF/neoforge.mods.toml']) { expand properties }
 }
+
+configurations {
+    mediaLibraries
+    implementation.extendsFrom(mediaLibraries)
+}
+
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = uri('https://repo.maven.apache.org/maven2') } }
+        filter {
+            includeModule('org.lwjgl', 'lwjgl')
+            includeModule('org.lwjgl', 'lwjgl-opus')
+        }
+    }
+}
+
+dependencies {
+    mediaLibraries('javazoom:jlayer:1.0.1')
+    mediaLibraries('org.apache.httpcomponents.client5:httpclient5:5.6.5') {
+        exclude group: 'org.slf4j', module: 'slf4j-api'
+    }
+    mediaLibraries('dev.moq:moq-ffi-jvm:0.4.27') {
+        exclude group: 'net.java.dev.jna', module: 'jna'
+    }
+    mediaLibraries('net.java.dev.jna:jna:5.17.0')
+    mediaLibraries('org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0')
+    mediaLibraries('org.lwjgl:lwjgl:3.4.3')
+    mediaLibraries('org.lwjgl:lwjgl-opus:3.4.3')
+    ['natives-linux', 'natives-linux-arm64', 'natives-windows', 'natives-windows-arm64',
+     'natives-macos', 'natives-macos-arm64'].each { classifier ->
+        mediaLibraries("org.lwjgl:lwjgl:3.4.3:${classifier}")
+        mediaLibraries("org.lwjgl:lwjgl-opus:3.4.3:${classifier}")
+    }
+}
+
+kotlin { jvmToolchain(25) }
