@@ -112,10 +112,10 @@ class SecureHttpStreamTest {
         System.arraycopy("audio".getBytes(StandardCharsets.US_ASCII), 0, interleaved, 0, 5);
         interleaved[5] = 1;
         System.arraycopy("music".getBytes(StandardCharsets.US_ASCII), 0, interleaved, 22, 5);
-        try (var stream = new IcyAudioInputStream(new java.io.ByteArrayInputStream(interleaved), 5)) {
+        try (var stream = new IcyAudioInputStream(new java.io.ByteArrayInputStream(interleaved), 5, title -> {})) {
             assertEquals("audiomusic", new String(stream.readNBytes(10), StandardCharsets.US_ASCII));
         }
-        var truncated = new IcyAudioInputStream(new java.io.ByteArrayInputStream(new byte[]{1, 1}), 1);
+        var truncated = new IcyAudioInputStream(new java.io.ByteArrayInputStream(new byte[]{1, 1}), 1, title -> {});
         assertEquals(1, truncated.read());
         assertThrows(java.io.EOFException.class, truncated::read);
     }
@@ -127,7 +127,7 @@ class SecureHttpStreamTest {
         System.arraycopy("music".getBytes(StandardCharsets.US_ASCII), 0, interleaved, 22, 5);
         interleaved[27] = 1;
         System.arraycopy("end".getBytes(StandardCharsets.US_ASCII), 0, interleaved, 44, 3);
-        try (var stream = new IcyAudioInputStream(new java.io.ByteArrayInputStream(interleaved), 5)) {
+        try (var stream = new IcyAudioInputStream(new java.io.ByteArrayInputStream(interleaved), 5, title -> {})) {
             assertEquals(0, stream.skip(-1));
             assertEquals(0, stream.skip(0));
             stream.skipNBytes(7);
@@ -146,14 +146,9 @@ class SecureHttpStreamTest {
                 tagged.write(new byte[]{'I', 'D', '3', 4, 0, 0, 0, 0, 0, 32});
                 tagged.write(new byte[32]); tagged.write(audio); audio = tagged.toByteArray();
             }
-            var encoded = new java.io.ByteArrayOutputStream();
-            for (int start = 0; start < audio.length; start += 16) {
-                int count = Math.min(16, audio.length - start);
-                encoded.write(audio, start, count);
-                if (count == 16) { encoded.write(1); encoded.write(new byte[16]); }
-            }
-            byte[] body = encoded.toByteArray();
+            byte[] body = IcyAudioInputStreamTest.interleave(audio, 16, "StreamTitle='Björk - Jóga';");
             server.createContext("/" + fixture, exchange -> {
+                assertEquals("1", exchange.getRequestHeaders().getFirst("Icy-MetaData"));
                 exchange.getResponseHeaders().set("icy-metaint", "16");
                 exchange.sendResponseHeaders(200, 0);
                 exchange.getResponseBody().write(body); exchange.close();
@@ -163,9 +158,35 @@ class SecureHttpStreamTest {
         try (var source = new SecureHttpStream(address -> true)) {
             for (String fixture : new String[]{"tone.mp3", "tone-stereo.aac"}) {
                 var frames = new java.util.ArrayList<radio.spacia.media.OpusFrame>();
-                AudioTranscoder.transcode(source.open(uri(server, "/" + fixture)), frames::add);
+                var stream = source.open(uri(server, "/" + fixture));
+                assertEquals("", source.title());
+                AudioTranscoder.transcode(stream, frames::add);
                 assertTrue(frames.size() >= 48, fixture + " must survive ID3 and interleaved ICY metadata");
+                assertEquals("Björk - Jóga", source.title());
             }
+            source.close();
+            assertEquals("", source.title());
+        } finally { server.stop(0); }
+    }
+
+    @Test void reopeningWithoutMetadataOrWithAnErrorClearsThePreviousTitle() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        byte[] body = IcyAudioInputStreamTest.interleave(new byte[]{1, 2}, 1, "StreamTitle='track';");
+        server.createContext("/metadata", exchange -> {
+            exchange.getResponseHeaders().set("icy-metaint", "1");
+            exchange.sendResponseHeaders(200, body.length); exchange.getResponseBody().write(body); exchange.close();
+        });
+        server.createContext("/plain", exchange -> {
+            exchange.sendResponseHeaders(200, 1); exchange.getResponseBody().write(1); exchange.close();
+        });
+        server.createContext("/missing", exchange -> { exchange.sendResponseHeaders(404, -1); exchange.close(); });
+        server.start();
+        try (var source = new SecureHttpStream(address -> true)) {
+            source.open(uri(server, "/metadata")).readAllBytes(); assertEquals("track", source.title());
+            source.open(uri(server, "/plain")).readAllBytes(); assertEquals("", source.title());
+            source.open(uri(server, "/metadata")).readAllBytes(); assertEquals("track", source.title());
+            assertThrows(java.io.IOException.class, () -> source.open(uri(server, "/missing")));
+            assertEquals("", source.title());
         } finally { server.stop(0); }
     }
 

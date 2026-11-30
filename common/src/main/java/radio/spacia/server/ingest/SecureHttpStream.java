@@ -27,6 +27,7 @@ public final class SecureHttpStream implements AutoCloseable {
     private volatile HttpGet request;
     private volatile ClassicHttpResponse response;
     private volatile boolean closed;
+    private volatile String title = "";
 
     public SecureHttpStream() { this(PublicAddressPolicy::isPublic); }
     SecureHttpStream(Predicate<InetAddress> addressPolicy) {
@@ -57,6 +58,7 @@ public final class SecureHttpStream implements AutoCloseable {
             throw new IllegalArgumentException("Expected a public HTTP(S) stream URL without credentials or fragment");
     }
     public InputStream open(URI uri) throws IOException {
+        title = "";
         try { return openValidated(uri); }
         catch (IOException | RuntimeException e) {
             synchronized (this) {
@@ -99,16 +101,19 @@ public final class SecureHttpStream implements AutoCloseable {
             InputStream audio = new RateLimitedInputStream(current.getEntity().getContent());
             var metaint = current.getFirstHeader("icy-metaint");
             if (metaint != null) {
-                try { audio = new IcyAudioInputStream(audio, Integer.parseInt(metaint.getValue())); }
+                try { audio = new IcyAudioInputStream(audio, Integer.parseInt(metaint.getValue()), value -> {
+                    synchronized (this) { if (!closed && request == get) title = value; }
+                }); }
                 catch (IllegalArgumentException e) { throw new IOException("Invalid ICY interval"); }
             }
             return audio;
         }
         throw new IOException("Too many upstream redirects");
     }
+    public String title() { return title; }
     @Override public synchronized void close() throws IOException {
         if (closed) return;
-        closed = true;
+        closed = true; title = "";
         // Shutdown must finish before cancellation releases its lease back to the pool.
         try { client.close(CloseMode.IMMEDIATE); }
         finally { var current = request; if (current != null) current.cancel(); }

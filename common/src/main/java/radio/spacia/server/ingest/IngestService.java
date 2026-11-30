@@ -68,6 +68,7 @@ public final class IngestService implements AutoCloseable {
         private boolean cancelled;
         private Playback(IngestService owner, SecureHttpStream source) { this.owner = owner; this.source = source; }
         public CompletableFuture<Void> completion() { return completion; }
+        public String title() { return completion.isDone() ? "" : source.title(); }
         @Override public void close() {
             completion.cancel(false);
             synchronized (owner) {

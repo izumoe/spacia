@@ -9,6 +9,41 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class IngestServiceTest {
+    @ParameterizedTest @ValueSource(strings = {"tone.mp3", "tone-stereo.aac"})
+    void exposesTitleDuringPlaybackAndClearsItOnCompletionOrCancellation(String name) throws Exception {
+        byte[] audio;
+        try (var resource = getClass().getResourceAsStream("/radio/spacia/ingest/" + name)) { audio = resource.readAllBytes(); }
+        byte[] body = IcyAudioInputStreamTest.interleave(audio, 16, "StreamTitle='Artist - Track';");
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/audio", exchange -> {
+            exchange.getResponseHeaders().set("icy-metaint", "16");
+            exchange.sendResponseHeaders(200, body.length); exchange.getResponseBody().write(body); exchange.close();
+        });
+        server.start();
+        try (var service = new IngestService(1, () -> new SecureHttpStream(address -> true))) {
+            var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/audio");
+            for (boolean cancel : new boolean[]{false, true}) {
+                var entered = new CountDownLatch(1);
+                var release = new CountDownLatch(1);
+                var playback = service.start(uri, frame -> {
+                    entered.countDown();
+                    try { assertTrue(release.await(5, TimeUnit.SECONDS)); }
+                    catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+                });
+                try {
+                    assertTrue(entered.await(5, TimeUnit.SECONDS));
+                    assertEquals("Artist - Track", playback.title());
+                    if (cancel) {
+                        playback.close();
+                        assertEquals("", playback.title());
+                    }
+                } finally { release.countDown(); }
+                if (!cancel) playback.completion().get(5, TimeUnit.SECONDS);
+                assertEquals("", playback.title());
+            }
+        } finally { server.stop(0); }
+    }
+
     @ParameterizedTest @ValueSource(strings = {"tone.mp3", "tone-stereo.aac", "tone-mono.aac", "tone-he.aac", "tone-he-v2.aac"})
     void realChunkedHttpAudioCompletesWithEncodedFrames(String name) throws Exception {
         byte[] audio;
