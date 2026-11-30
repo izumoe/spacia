@@ -57,6 +57,7 @@ public final class SpatialRadioFabric implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(RadioLink.TYPE, RadioLink.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(GroupSave.TYPE, GroupSave.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(GroupDelete.TYPE, GroupDelete.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(StationRetry.TYPE, StationRetry.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(RadioConfigure.TYPE, (payload, context) ->
                 context.server().execute(() -> RadioGameplay.configure(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(StationSave.TYPE, (payload, context) ->
@@ -69,6 +70,8 @@ public final class SpatialRadioFabric implements ModInitializer {
                 context.server().execute(() -> RadioGameplay.saveGroup(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(GroupDelete.TYPE, (payload, context) ->
                 context.server().execute(() -> RadioGameplay.deleteGroup(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(StationRetry.TYPE, (payload, context) ->
+                context.server().execute(() -> RadioGameplay.retry(context.player(), payload)));
         CommandRegistrationCallback.EVENT.register((dispatcher, context, environment) -> RadioStreamServer.register(dispatcher, SpatialRadioFabric::send));
         ServerTickEvents.END_SERVER_TICK.register(RadioGameplay::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {

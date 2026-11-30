@@ -11,8 +11,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.phys.Vec3;
 import radio.spacia.client.audio.PcmSound;
 import radio.spacia.client.audio.PcmTimeline;
@@ -23,6 +25,7 @@ import radio.spacia.protocol.RadioBootstrap;
 import radio.spacia.protocol.RadioGain;
 import radio.spacia.protocol.RadioVoice;
 import radio.spacia.protocol.StationPlayback;
+import radio.spacia.protocol.StationRetry;
 import radio.spacia.transport.MoqAudioClient;
 
 /** One subscription, decoder and playback clock per station, with independent emitter readers. */
@@ -37,12 +40,15 @@ public final class RadioStreamClient {
     private static final Map<UUID, Voice> VOICES = new HashMap<>();
     private static final Set<UUID> GAME_STATIONS = new HashSet<>();
     private static UUID debugStation;
+    private static Consumer<CustomPacketPayload> sender;
+
+    public static void initialize(Consumer<CustomPacketPayload> send) { sender = send; }
 
     public static void accept(RadioBootstrap bootstrap) {
-        stopDebug();
+        if (!bootstrap.station().equals(debugStation)) stopDebug();
         if (startStation(bootstrap) == null) return;
         debugStation = bootstrap.station();
-        VOICES.put(DEBUG, new Voice(new RadioVoice(DEBUG, bootstrap.station(), bootstrap.x(), bootstrap.y(), bootstrap.z(), 100, -1)));
+        accept(new RadioVoice(DEBUG, bootstrap.station(), bootstrap.x(), bootstrap.y(), bootstrap.z(), 100, -1));
     }
 
     public static void accept(StationPlayback playback) {
@@ -54,7 +60,12 @@ public final class RadioStreamClient {
     private static Session startStation(RadioBootstrap bootstrap) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.getConnection() == null) return null;
-        Session previous = STATIONS.remove(bootstrap.station());
+        Session previous = STATIONS.get(bootstrap.station());
+        if (previous != null && !previous.cancelled && previous.level == minecraft.level && previous.player == minecraft.player) {
+            previous.renew(bootstrap);
+            return previous;
+        }
+        STATIONS.remove(bootstrap.station());
         if (previous != null) previous.cancel();
         stopSounds(bootstrap.station());
         if (STATIONS.size() >= 5) return null;
@@ -113,6 +124,7 @@ public final class RadioStreamClient {
                 continue;
             }
             if (session.cancelled) { stopSounds(session.bootstrap.station()); continue; }
+            if (sender != null && session.retry.retry(now)) sender.accept(new StationRetry(session.bootstrap.station()));
             boolean paused = minecraft.isPaused();
             if (session.wasPaused && !paused) session.timeline.clear();
             session.wasPaused = paused;
@@ -208,6 +220,10 @@ public final class RadioStreamClient {
         private final Object player = Minecraft.getInstance().player;
         private final RadioBootstrap bootstrap;
         private final String host;
+        private final PlaybackRetry retry = new PlaybackRetry();
+        private final ArrayBlockingQueue<Attempt> renewals = new ArrayBlockingQueue<>(1);
+        private volatile long revision;
+        private boolean failureReported;
         private final PcmTimeline timeline = new PcmTimeline(72000);
         private final ArrayBlockingQueue<OpusFrame> incoming = new ArrayBlockingQueue<>(75);
         private volatile boolean cancelled;
@@ -215,45 +231,82 @@ public final class RadioStreamClient {
         private long playingGeneration = -1;
         private boolean wasPaused;
 
-        Session(RadioBootstrap bootstrap, String host) { this.bootstrap = bootstrap; this.host = host; }
+        Session(RadioBootstrap bootstrap, String host) {
+            this.bootstrap = bootstrap; this.host = host;
+            renew(bootstrap);
+        }
 
-        private void receive(OpusFrame frame) {
-            if (cancelled) return;
+        private synchronized void renew(RadioBootstrap fresh) {
+            retry.connecting();
+            long version = ++revision;
+            renewals.clear();
+            renewals.offer(new Attempt(fresh, version));
+        }
+
+        private synchronized void receive(OpusFrame frame, long version) {
+            if (cancelled || revision != version) return;
             if (!incoming.offer(frame)) { incoming.poll(); incoming.offer(frame); }
         }
 
         @Override public void run() {
-            try (var decoder = new FramePcmDecoder(timeline::offer, timeline::clear);
-                 var client = MoqAudioClient.connect(new InetSocketAddress(host, bootstrap.port()),
-                         bootstrap.fingerprint(), bootstrap.token(), bootstrap.station(), this::receive)) {
-                while (!cancelled && !timeline.isClosed() && client.isConnected()) {
-                    OpusFrame frame = incoming.poll(250, TimeUnit.MILLISECONDS);
-                    if (frame != null) decoder.accept(frame);
+            try {
+                while (!cancelled && !timeline.isClosed()) {
+                    Attempt attempt = renewals.take();
+                    incoming.clear(); timeline.clear();
+                    boolean receivedAudio = false;
+                    try (var decoder = new FramePcmDecoder(timeline::offer, timeline::clear);
+                         var client = MoqAudioClient.connect(new InetSocketAddress(attempt.bootstrap().host().isEmpty() ? host : attempt.bootstrap().host(), attempt.bootstrap().port()),
+                                 attempt.bootstrap().fingerprint(), attempt.bootstrap().token(), bootstrap.station(),
+                                 frame -> receive(frame, attempt.revision()))) {
+                        while (!cancelled && revision == attempt.revision() && client.isConnected()) {
+                            OpusFrame frame = incoming.poll(250, TimeUnit.MILLISECONDS);
+                            if (frame != null && revision == attempt.revision() && decoder.accept(frame) && !receivedAudio) {
+                                receivedAudio = true;
+                                Minecraft.getInstance().execute(() -> {
+                                    if (current(attempt.revision())) { retry.succeeded(); failureReported = false; }
+                                });
+                            }
+                        }
+                    } catch (InterruptedException error) {
+                        throw error;
+                    } catch (Exception error) {
+                        // The game connection supplies a fresh single-use capability before another attempt.
+                    }
+                    if (!cancelled && revision == attempt.revision()) {
+                        incoming.clear(); timeline.clear();
+                        Minecraft.getInstance().execute(() -> failed(attempt.revision()));
+                    }
                 }
-                if (!cancelled && client.failure() != null) reportFailure();
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
-            } catch (Exception error) {
-                if (!cancelled) reportFailure();
             } finally {
-                cancelled = true; timeline.close(); incoming.clear();
+                cancelled = true; timeline.close(); incoming.clear(); renewals.clear();
                 Minecraft.getInstance().execute(() -> {
                     if (STATIONS.remove(bootstrap.station(), this)) stopSounds(bootstrap.station());
                 });
             }
         }
 
-        private void reportFailure() {
-            Minecraft.getInstance().execute(() -> {
-                var minecraft = Minecraft.getInstance();
-                if (STATIONS.get(bootstrap.station()) == this && minecraft.player == player && minecraft.player != null) {
-                    minecraft.player.sendSystemMessage(Component.translatable("spatial_radio.error.station_unavailable"));
-                }
-            });
+        private boolean current(long version) {
+            var minecraft = Minecraft.getInstance();
+            return !cancelled && revision == version && STATIONS.get(bootstrap.station()) == this
+                    && minecraft.level == level && minecraft.player == player;
         }
 
+        private void failed(long version) {
+            if (!current(version)) return;
+            retry.failed(System.nanoTime());
+            stopSounds(bootstrap.station());
+            if (!failureReported && Minecraft.getInstance().player != null) {
+                failureReported = true;
+                Minecraft.getInstance().player.sendSystemMessage(Component.translatable("spatial_radio.error.station_unavailable"));
+            }
+        }
+
+        private record Attempt(RadioBootstrap bootstrap, long revision) {}
+
         private void cancel() {
-            cancelled = true; timeline.close(); incoming.clear();
+            cancelled = true; timeline.close(); incoming.clear(); renewals.clear();
             Future<?> active = task; if (active != null) active.cancel(true);
         }
     }

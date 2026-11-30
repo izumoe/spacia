@@ -73,6 +73,7 @@ public final class SpatialRadioNeoForge {
         registrar.playToServer(RadioLink.TYPE, RadioLink.CODEC, (payload, context) -> RadioGameplay.link((ServerPlayer)context.player(), payload));
         registrar.playToServer(GroupSave.TYPE, GroupSave.CODEC, (payload, context) -> RadioGameplay.saveGroup((ServerPlayer)context.player(), payload));
         registrar.playToServer(GroupDelete.TYPE, GroupDelete.CODEC, (payload, context) -> RadioGameplay.deleteGroup((ServerPlayer)context.player(), payload));
+        registrar.playToServer(StationRetry.TYPE, StationRetry.CODEC, (payload, context) -> RadioGameplay.retry((ServerPlayer)context.player(), payload));
     }
     private static void commands(RegisterCommandsEvent event) {
         RadioStreamServer.register(event.getDispatcher(), SpatialRadioNeoForge::send);

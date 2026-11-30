@@ -29,6 +29,7 @@ class RadioGameplayPacketsTest {
         roundTrip(GroupSave.CODEC, new GroupSave(POS, RADIO, STATION, "Upstairs"));
         roundTrip(GroupDelete.CODEC, new GroupDelete(POS, RADIO, STATION));
         roundTrip(StationSilence.CODEC, new StationSilence(STATION));
+        roundTrip(StationRetry.CODEC, new StationRetry(STATION));
         roundTrip(RadioVoice.CODEC, new RadioVoice(RADIO, STATION, 1, 2, 3, 70, 3));
         roundTrip(RadioVoice.CODEC, new RadioVoice(RADIO, STATION, 1, 2, 3, 70, -1));
     }

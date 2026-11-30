@@ -23,6 +23,7 @@ public final class SpatialRadioNeoForgeClient {
     @SubscribeEvent
     public static void registerPayloadHandlers(RegisterClientPayloadHandlersEvent event) {
         RadioScreen.initialize(ClientPacketDistributor::sendToServer);
+        RadioStreamClient.initialize(ClientPacketDistributor::sendToServer);
         event.register(RadioBootstrap.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
         event.register(RadioStop.TYPE, (payload, context) -> RadioStreamClient.stopDebug());
         event.register(RadioPanel.TYPE, (payload, context) -> RadioScreen.accept(payload));

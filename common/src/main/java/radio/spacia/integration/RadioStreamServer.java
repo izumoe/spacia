@@ -41,6 +41,8 @@ public final class RadioStreamServer implements AutoCloseable {
     private final Map<UUID, UUID> stations = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> requests = new ConcurrentHashMap<>();
     private final Map<UUID, IngestService.Playback> streams = new ConcurrentHashMap<>();
+    private final Map<UUID, DebugPlayback> debugPlaybacks = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> retryAt = new ConcurrentHashMap<>();
     private final Map<UUID, ScheduledFuture<?>> expirations = new ConcurrentHashMap<>();
     private final IngestService ingest = new IngestService(4);
     private final InetSocketAddress bindAddress;
@@ -108,13 +110,14 @@ public final class RadioStreamServer implements AutoCloseable {
                     ServerPlayer player = source.getPlayerOrException();
                     URI uri;
                     try { uri = URI.create(StringArgumentType.getString(context, "url")); SecureHttpStream.validateUri(uri); }
-                    catch (IllegalArgumentException error) { source.sendFailure(Component.literal("Enter a valid public HTTP(S) MP3 stream URL.")); return 0; }
+                    catch (IllegalArgumentException error) { source.sendFailure(Component.literal("Enter a valid public HTTP(S) MP3 or AAC stream URL.")); return 0; }
                     double x = player.getX(), y = player.getY(), z = player.getZ();
+                    var level = player.level();
                     var service = SERVERS.computeIfAbsent(source.getServer(), RadioStreamServer::new);
                     UUID request = UUID.randomUUID();
                     service.requests.put(player.getUUID(), request);
                     try {
-                        CONTROL.execute(() -> service.start(source, player, request, uri, x, y, z, send));
+                        CONTROL.execute(() -> service.start(source, player, request, uri, x, y, z, level, send));
                         source.sendSuccess(() -> Component.literal("Starting spatial radio stream."), false);
                     } catch (RejectedExecutionException error) {
                         service.requests.remove(player.getUUID(), request);
@@ -131,7 +134,7 @@ public final class RadioStreamServer implements AutoCloseable {
     }
 
     private synchronized void start(CommandSourceStack source, ServerPlayer player, UUID station, URI uri, double x, double y, double z,
-                       BiConsumer<ServerPlayer, CustomPacketPayload> send) {
+                       Object level, BiConsumer<ServerPlayer, CustomPacketPayload> send) {
         MinecraftServer server = source.getServer();
         UUID playerId = player.getUUID();
         try {
@@ -143,6 +146,7 @@ public final class RadioStreamServer implements AutoCloseable {
             byte[] token = capabilities.issue(playerId, Instant.now().plusSeconds(299));
             var bootstrap = new RadioBootstrap(System.getProperty("spatialradio.host", ""), relay.address().getPort(),
                     relay.fingerprint(), token, station, x, y, z);
+            debugPlaybacks.put(playerId, new DebugPlayback(bootstrap, level));
             long[] started = {0};
             var stream = ingest.start(uri, frame -> {
                 if (started[0] == 0) started[0] = System.nanoTime();
@@ -164,7 +168,8 @@ public final class RadioStreamServer implements AutoCloseable {
                 });
             }, 299, TimeUnit.SECONDS));
             server.execute(() -> {
-                if (!closed && station.equals(requests.get(playerId)) && station.equals(stations.get(playerId)) && server.getPlayerList().getPlayer(playerId) == player) send.accept(player, bootstrap);
+                if (!closed && station.equals(requests.get(playerId)) && station.equals(stations.get(playerId)) && player.level() == level
+                        && server.getPlayerList().getPlayer(playerId) == player) send.accept(player, bootstrap);
                 else cleanup(() -> finish(playerId, station));
             });
             stream.completion().whenComplete((ignored, error) -> cleanup(() -> {
@@ -172,7 +177,7 @@ public final class RadioStreamServer implements AutoCloseable {
                 finish(playerId, station);
                 server.execute(() -> {
                     if (server.getPlayerList().getPlayer(playerId) != player || closed || requests.containsKey(playerId)) return;
-                    if (error != null && !(error instanceof CancellationException)) source.sendFailure(Component.literal("Radio ingest stopped. Check that the URL serves a public MP3 stream."));
+                    if (error != null && !(error instanceof CancellationException)) source.sendFailure(Component.literal("Radio ingest stopped. Check that the URL serves a public MP3 or AAC stream."));
                     send.accept(player, new RadioStop());
                 });
             }));
@@ -186,6 +191,43 @@ public final class RadioStreamServer implements AutoCloseable {
             });
         }
     }
+
+    /** The development stream keeps its original position and expiry during media recovery. */
+    public static boolean retry(ServerPlayer player, UUID station, BiConsumer<ServerPlayer, CustomPacketPayload> send) {
+        var service = SERVERS.get(player.level().getServer());
+        if (service == null || service.closed || !station.equals(service.stations.get(player.getUUID()))
+                || !station.equals(service.requests.get(player.getUUID()))) return false;
+        var playback = service.debugPlaybacks.get(player.getUUID());
+        if (playback == null || playback.level() != player.level()) return true;
+        long now = System.nanoTime();
+        if (now < service.retryAt.getOrDefault(player.getUUID(), 0L)) return true;
+        service.retryAt.put(player.getUUID(), now + TimeUnit.SECONDS.toNanos(1));
+        MinecraftServer server = player.level().getServer();
+        try { CONTROL.execute(() -> service.refresh(server, player, playback, send)); }
+        catch (RejectedExecutionException busy) { }
+        return true;
+    }
+
+    private synchronized void refresh(MinecraftServer server, ServerPlayer player, DebugPlayback playback, BiConsumer<ServerPlayer, CustomPacketPayload> send) {
+        UUID playerId = player.getUUID();
+        var previous = playback.bootstrap();
+        if (closed || debugPlaybacks.get(playerId) != playback || !previous.station().equals(requests.get(playerId))
+                || !previous.station().equals(stations.get(playerId))) return;
+        try {
+            capabilities.revoke(playerId);
+            endpoint().revoke(playerId);
+            byte[] token = capabilities.issue(playerId, Instant.now().plusSeconds(299));
+            var bootstrap = new RadioBootstrap(previous.host(), previous.port(), previous.fingerprint(), token,
+                    previous.station(), previous.x(), previous.y(), previous.z());
+            server.execute(() -> {
+                if (!closed && debugPlaybacks.get(playerId) == playback && playback.level() == player.level()
+                        && previous.station().equals(requests.get(playerId)) && previous.station().equals(stations.get(playerId))
+                        && server.getPlayerList().getPlayer(playerId) == player) send.accept(player, bootstrap);
+            });
+        } catch (RuntimeException busy) { }
+    }
+
+    private record DebugPlayback(RadioBootstrap bootstrap, Object level) {}
 
     private synchronized void finish(UUID player, UUID station) {
         requests.remove(player, station);
@@ -202,7 +244,7 @@ public final class RadioStreamServer implements AutoCloseable {
     }
 
     private synchronized void stop(UUID player) {
-        stations.remove(player); capabilities.revoke(player);
+        stations.remove(player); debugPlaybacks.remove(player); retryAt.remove(player); capabilities.revoke(player);
         var current = relay; if (current != null) current.revoke(player);
         var expiry = expirations.remove(player); if (expiry != null) expiry.cancel(false);
         var stream = streams.remove(player); if (stream != null) stream.close();
@@ -225,7 +267,7 @@ public final class RadioStreamServer implements AutoCloseable {
         closed = true;
         MoqAudioServer current = relay;
         relay = null;
-        stations.clear(); requests.clear(); radioSubscriptions.clear();
+        stations.clear(); requests.clear(); debugPlaybacks.clear(); retryAt.clear(); radioSubscriptions.clear();
         for (var expiry : expirations.values()) expiry.cancel(false);
         expirations.clear(); ingest.close(); streams.clear();
         if (current != null) current.close();

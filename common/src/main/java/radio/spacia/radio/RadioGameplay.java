@@ -37,6 +37,7 @@ import radio.spacia.protocol.GroupSave;
 import radio.spacia.protocol.GroupDelete;
 import radio.spacia.protocol.StationPlayback;
 import radio.spacia.protocol.StationSilence;
+import radio.spacia.protocol.StationRetry;
 import radio.spacia.server.ingest.IngestService;
 import radio.spacia.station.Station;
 import radio.spacia.station.StationCatalog;
@@ -59,6 +60,8 @@ public final class RadioGameplay {
     private final Map<SubscriptionKey, StationConnection> connections = new HashMap<>();
     private final Map<UUID, Stream> streams = new HashMap<>();
     private final Map<UUID, Failure> failures = new HashMap<>();
+    private final Map<SubscriptionKey, Demand> retries = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<SubscriptionKey, Long> retryAt = new HashMap<>();
     private volatile Plan plan = Plan.EMPTY;
     private volatile boolean closed;
 
@@ -263,7 +266,26 @@ public final class RadioGameplay {
             targets.put(key, new Target(server.getPlayerList().getPlayer(key.player()), emitter, station, direction));
         });
         plan = Plan.of(targets);
+        retryAt.keySet().removeIf(key -> !plan.stations().containsKey(key));
         requestWork();
+    }
+
+    /** Fresh capabilities are issued only for a station the player can currently hear. */
+    public static void retry(ServerPlayer player, StationRetry request) {
+        if (RadioStreamServer.retry(player, request.station(), sender)) return;
+        var service = SERVERS.get(player.level().getServer());
+        if (service == null || service.closed) return;
+        var key = new SubscriptionKey(player.getUUID(), request.station());
+        var demand = service.plan.stations().get(key);
+        if (demand == null || demand.player() != player) return;
+        long now = System.nanoTime();
+        if (now < service.retryAt.getOrDefault(key, 0L)) return;
+        service.updateListeners();
+        demand = service.plan.stations().get(key);
+        if (demand == null || demand.player() != player || !demand.dimension().equals(player.level().dimension().identifier())) return;
+        service.retryAt.put(key, now + TimeUnit.SECONDS.toNanos(1));
+        service.retries.put(key, demand);
+        service.requestWork();
     }
 
     public static void disconnect(MinecraftServer server, UUID player) {
@@ -278,7 +300,7 @@ public final class RadioGameplay {
     public static void stop(MinecraftServer server) {
         var service = SERVERS.remove(server);
         if (service == null) return;
-        service.closed = true; service.plan = Plan.EMPTY; service.radios.clear(); service.requestWork();
+        service.closed = true; service.plan = Plan.EMPTY; service.radios.clear(); service.retryAt.clear(); service.retries.clear(); service.requestWork();
     }
 
     private void requestWork() {
@@ -306,6 +328,7 @@ public final class RadioGameplay {
 
     private void reconcile(Plan wanted) {
         var targets = wanted.voices();
+        retries.keySet().removeIf(key -> !wanted.stations().containsKey(key));
         long now = System.nanoTime();
         for (var iterator = voices.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next();
@@ -341,15 +364,18 @@ public final class RadioGameplay {
         for (var iterator = connections.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next(); var connection = entry.getValue();
             var stream = streams.get(entry.getKey().station());
-            if (!sameDemand(connection.demand, wanted.stations().get(entry.getKey())) || now >= connection.renewAt
-                    || stream == null || stream.playback.completion().isDone()) {
-                stopConnection(entry.getKey(), connection); iterator.remove();
+            boolean retry = sameDemand(connection.demand, retries.remove(entry.getKey()));
+            boolean stillWanted = sameDemand(connection.demand, wanted.stations().get(entry.getKey()));
+            boolean streaming = stream != null && !stream.playback.completion().isDone();
+            if (!stillWanted || now >= connection.renewAt || retry || !streaming) {
+                stopConnection(entry.getKey(), connection, !stillWanted || !streaming); iterator.remove();
             }
         }
         for (var entry : wanted.stations().entrySet()) {
             var key = entry.getKey(); var demand = entry.getValue(); var stream = streams.get(key.station());
             if (closed || connections.containsKey(key) || stream == null || stream.playback.completion().isDone()
                     || !sameDemand(demand, plan.stations().get(key))) continue;
+            retries.remove(key);
             UUID lease = UUID.randomUUID();
             try {
                 var bootstrap = transport.subscribe(lease, key.station(), 0, 0, 0,
@@ -425,9 +451,11 @@ public final class RadioGameplay {
         });
     }
 
-    private void stopConnection(SubscriptionKey key, StationConnection connection) {
+    private void stopConnection(SubscriptionKey key, StationConnection connection) { stopConnection(key, connection, true); }
+
+    private void stopConnection(SubscriptionKey key, StationConnection connection, boolean silence) {
         connection.active = false; transport.unsubscribe(connection.lease);
-        if (!closed) server.execute(() -> {
+        if (!closed && silence) server.execute(() -> {
             if (server.getPlayerList().getPlayer(key.player()) == connection.demand.player()) sender.accept(connection.demand.player(), new StationSilence(key.station()));
         });
     }
