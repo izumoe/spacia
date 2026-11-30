@@ -7,6 +7,8 @@
 **Version:** Planning draft 1.0  
 **Date:** November 29, 2026
 
+Implementation now includes Fabric and NeoForge radio/speaker blocks, saved private/public stations, linked groups, listener-driven ingest, shared client playback clocks and directional 16-angle speakers. The roadmap below remains the full target specification. See the [current behavior and verification](../README.md) and [gameplay decisions](decisions/0007-radio-gameplay.md) for implemented scope and remaining acceptance checks.
+
 ---
 
 # 1. Project Overview

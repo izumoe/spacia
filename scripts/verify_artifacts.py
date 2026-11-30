@@ -15,7 +15,12 @@ for loader in ("fabric", "neoforge"):
         assert "radio/spacia/transport/MoqAudioServer.class" in jar.namelist()
         assert "radio/spacia/codecs/OpusCodec.class" in jar.namelist()
         assert "radio/spacia/integration/RadioStreamServer.class" in jar.namelist()
-        assert "radio/spacia/client/audio/RadioOcclusionGameTest.class" not in jar.namelist()
+        for required in ("radio/spacia/radio/RadioContent.class", "radio/spacia/station/StationCatalog.class", "radio/spacia/client/audio/PcmTimeline.class"):
+            assert required in jar.namelist(), f"Missing gameplay code {required}"
+        assert not any(name.startswith("radio/spacia/") and ("GameTest" in name or "SpeakerPressureCheck" in name) for name in jar.namelist())
+        for block in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker", "speaker_stand"):
+            assert f"assets/spatial_radio/items/{block}.json" in jar.namelist()
+            assert f"data/spatial_radio/recipe/{block}.json" in jar.namelist()
         assert not any("QuicAudioServer" in n or "tone.mp3" in n for n in jar.namelist())
         if loader == "fabric":
             dependencies = [entry["file"] for entry in json.loads(jar.read("fabric.mod.json"))["jars"]]

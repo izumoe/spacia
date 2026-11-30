@@ -1,5 +1,16 @@
 # Development changelog
 
+## Radios and linked speakers
+
+- Add a craftable radio, multiroom speaker, bookshelf speaker, floorstanding speaker and stand on both loaders.
+- Support 16 placement angles, directional hi-fi playback and omnidirectional multiroom speakers.
+- Save private/public stations, enforce ownership on the server and keep other owners' stream URLs out of picker packets.
+- Link speakers with shared station and power while retaining each speaker's volume.
+- Share server ingest and client decoding/playback clocks by station; late speakers join the same timeline.
+- Stop listening outside range, renew active leases and release idle streams. Preserve separate readers for per-speaker muffling.
+- Verify real game screens, persistence, crafting, drops, clone identities, all angles, 32 channels and live six-speaker playback.
+- Fix cancelled ingest slot leaks, producer-closure cleanup, shutdown races and rapid retries under native source pressure.
+
 ## Block occlusion
 
 - Muffle radio audio through ordinary blocks with a per-source low-pass filter and smooth transitions.
