@@ -114,6 +114,17 @@ tasks.register('codecPrototypeBenchmark', JavaExec) {
     systemProperty('joml.nounsafe', 'true')
 }
 
+tasks.register('codecListeningComparison', JavaExec) {
+    description = 'Render aligned listening clips through native and managed Opus.'
+    group = 'verification'
+    classpath = sourceSets.codecPrototype.runtimeClasspath
+    mainClass = 'radio.spacia.codecs.ListeningComparison'
+    workingDir(rootProject.projectDir)
+    jvmArgs('--enable-native-access=ALL-UNNAMED')
+    systemProperty('org.lwjgl.system.memoryBackend', 'ffm')
+    systemProperty('joml.nounsafe', 'true')
+}
+
 tasks.register('codecPrototypeClasspath') {
     description = 'Export the compiled production classpath for standalone codec probes.'
     group = 'verification'
