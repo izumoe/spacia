@@ -1,0 +1,54 @@
+package radio.spacia.server.ingest;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.*;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
+import org.junit.jupiter.api.Test;
+import radio.spacia.client.audio.PcmBuffer;
+import radio.spacia.integration.FramePcmDecoder;
+import radio.spacia.transport.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class StreamingPathTest {
+    @Test
+    void httpMp3TravelsThroughMoqLiteAndDecodesToBoundedPcm() throws Exception {
+        byte[] mp3;
+        try (var input = getClass().getResourceAsStream("/radio/spacia/ingest/tone.mp3")) { mp3 = input.readAllBytes(); }
+        var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        http.createContext("/radio", exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            try (var output = exchange.getResponseBody()) {
+                for (int i = 0; i < 20; i++) { output.write(mp3); output.flush(); }
+            } catch (java.io.IOException ignored) { }
+        });
+        http.start();
+        var registry = new CapabilityRegistry(16);
+        UUID session = UUID.randomUUID(), station = UUID.randomUUID();
+        var pcm = new PcmBuffer(72000);
+        var decoded = new CountDownLatch(25);
+        var failure = new AtomicReference<Throwable>();
+        try (var relay = new MoqAudioServer(new InetSocketAddress("127.0.0.1", 0), registry,
+                     (s, t) -> s.equals(session) && t.equals(station), 2);
+             var decoder = new FramePcmDecoder(pcm);
+             var ingest = new IngestService(1, () -> new SecureHttpStream(address -> address.isLoopbackAddress()))) {
+            byte[] token = registry.issue(session, Instant.now().plusSeconds(60));
+            try (var client = MoqAudioClient.connect(relay.address(), relay.fingerprint(), token, station, frame -> {
+                try { if (decoder.accept(frame)) decoded.countDown(); }
+                catch (Throwable error) { failure.compareAndSet(null, error); }
+            }); var stream = ingest.start(URI.create("http://127.0.0.1:" + http.getAddress().getPort() + "/radio"), frame -> {
+                relay.publish(station, frame);
+                LockSupport.parkNanos(20_000_000);
+            })) {
+                assertTrue(decoded.await(15, TimeUnit.SECONDS), "No decoded audio received through moq-lite");
+                assertNull(failure.get());
+                assertTrue(pcm.queuedSamples() >= 25 * 960);
+                assertTrue(pcm.queuedSamples() <= 72000);
+                relay.revoke(session);
+            }
+        } finally { pcm.close(); http.stop(0); }
+    }
+}

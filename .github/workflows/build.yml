@@ -3,7 +3,11 @@ on: [push, pull_request]
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - uses: gradle/actions/wrapper-validation@v6
@@ -13,3 +17,5 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew build
+        shell: bash
+      - run: python scripts/verify_artifacts.py

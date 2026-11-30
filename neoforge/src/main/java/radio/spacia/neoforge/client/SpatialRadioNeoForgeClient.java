@@ -1,0 +1,40 @@
+package radio.spacia.neoforge.client;
+
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import radio.spacia.client.audio.AudioCommands;
+import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import radio.spacia.integration.client.RadioStreamClient;
+import radio.spacia.protocol.RadioBootstrap;
+import radio.spacia.protocol.RadioStop;
+
+@EventBusSubscriber(modid = "spatial_radio", value = Dist.CLIENT)
+public final class SpatialRadioNeoForgeClient {
+    @SubscribeEvent
+    public static void registerCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(AudioCommands.root());
+    }
+
+    @SubscribeEvent
+    public static void registerPayloadHandlers(RegisterClientPayloadHandlersEvent event) {
+        event.register(RadioBootstrap.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
+        event.register(RadioStop.TYPE, (payload, context) -> RadioStreamClient.stop());
+    }
+
+    @SubscribeEvent
+    public static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
+        RadioStreamClient.stop();
+        radio.spacia.client.audio.SpatialAudio.stopTestTone();
+    }
+
+    @SubscribeEvent
+    public static void tick(ClientTickEvent.Post event) {
+        RadioStreamClient.tick();
+    }
+
+    private SpatialRadioNeoForgeClient() {}
+}

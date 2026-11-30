@@ -1,0 +1,186 @@
+package radio.spacia.integration;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.BiConsumer;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import radio.spacia.protocol.RadioBootstrap;
+import radio.spacia.protocol.RadioStop;
+import radio.spacia.server.ingest.IngestService;
+import radio.spacia.server.ingest.SecureHttpStream;
+import radio.spacia.transport.CapabilityRegistry;
+import radio.spacia.transport.MoqAudioServer;
+
+/** Operator-only vertical slice; gameplay-driven station sharing is added separately. */
+public final class RadioStreamServer implements AutoCloseable {
+    private static final Map<MinecraftServer, RadioStreamServer> SERVERS = new ConcurrentHashMap<>();
+    private static final ThreadPoolExecutor CONTROL = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(32), task -> {
+                Thread thread = new Thread(task, "Spatial Radio control"); thread.setDaemon(true); return thread;
+            });
+    private static final ScheduledThreadPoolExecutor DEADLINES = new ScheduledThreadPoolExecutor(1, task -> {
+        Thread thread = new Thread(task, "Spatial Radio deadlines"); thread.setDaemon(true); return thread;
+    });
+    static { DEADLINES.setRemoveOnCancelPolicy(true); }
+    private final CapabilityRegistry capabilities = new CapabilityRegistry(32);
+    private final Map<UUID, UUID> stations = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> requests = new ConcurrentHashMap<>();
+    private final Map<UUID, IngestService.Playback> streams = new ConcurrentHashMap<>();
+    private final Map<UUID, ScheduledFuture<?>> expirations = new ConcurrentHashMap<>();
+    private final IngestService ingest = new IngestService(4);
+    private final InetSocketAddress bindAddress;
+    private volatile MoqAudioServer relay;
+    private volatile boolean closed;
+
+    private RadioStreamServer(MinecraftServer server) {
+        String bind = server.isDedicatedServer() ? "0.0.0.0" : "127.0.0.1";
+        bindAddress = new InetSocketAddress(bind, Integer.getInteger("spatialradio.port", 25566));
+    }
+
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, BiConsumer<ServerPlayer, CustomPacketPayload> send) {
+        dispatcher.register(Commands.literal("spatialradio")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.literal("stream").then(Commands.argument("url", StringArgumentType.greedyString()).executes(context -> {
+                    var source = context.getSource();
+                    ServerPlayer player = source.getPlayerOrException();
+                    URI uri;
+                    try { uri = URI.create(StringArgumentType.getString(context, "url")); SecureHttpStream.validateUri(uri); }
+                    catch (IllegalArgumentException error) { source.sendFailure(Component.literal("Enter a valid public HTTP(S) MP3 stream URL.")); return 0; }
+                    double x = player.getX(), y = player.getY(), z = player.getZ();
+                    var service = SERVERS.computeIfAbsent(source.getServer(), RadioStreamServer::new);
+                    UUID request = UUID.randomUUID();
+                    service.requests.put(player.getUUID(), request);
+                    try {
+                        CONTROL.execute(() -> service.start(source, player, request, uri, x, y, z, send));
+                        source.sendSuccess(() -> Component.literal("Starting spatial radio stream."), false);
+                    } catch (RejectedExecutionException error) {
+                        service.requests.remove(player.getUUID(), request);
+                        source.sendFailure(Component.literal("Radio control queue is busy; try again shortly."));
+                    }
+                    return 1;
+                })))
+                .then(Commands.literal("streamstop").executes(context -> {
+                    var source = context.getSource(); var player = source.getPlayerOrException();
+                    disconnect(source.getServer(), player.getUUID());
+                    send.accept(player, new RadioStop());
+                    return 1;
+                })));
+    }
+
+    private synchronized void start(CommandSourceStack source, ServerPlayer player, UUID station, URI uri, double x, double y, double z,
+                       BiConsumer<ServerPlayer, CustomPacketPayload> send) {
+        MinecraftServer server = source.getServer();
+        UUID playerId = player.getUUID();
+        try {
+            if (closed || !station.equals(requests.get(playerId))) return;
+            if (relay == null) {
+                var candidate = new MoqAudioServer(bindAddress, capabilities, (session, id) -> id.equals(stations.get(session)) && id.equals(requests.get(session)), 4);
+                if (!closed) relay = candidate;
+                if (closed) { candidate.close(); return; }
+            }
+            stop(playerId);
+            if (closed || !station.equals(requests.get(playerId))) return;
+            stations.put(playerId, station);
+            byte[] token = capabilities.issue(playerId, Instant.now().plusSeconds(299));
+            var bootstrap = new RadioBootstrap(System.getProperty("spatialradio.host", ""), relay.address().getPort(),
+                    relay.fingerprint(), token, station, x, y, z);
+            long[] started = {0};
+            var stream = ingest.start(uri, frame -> {
+                if (started[0] == 0) started[0] = System.nanoTime();
+                long due = started[0] + frame.sampleTime() * 1_000_000_000L / 48_000;
+                long delay = due - System.nanoTime();
+                if (delay > 0) LockSupport.parkNanos(delay);
+                if (Thread.currentThread().isInterrupted()) throw new CancellationException();
+                var current = relay;
+                if (current != null && station.equals(stations.get(playerId))) current.publish(station, frame);
+            });
+            streams.put(playerId, stream);
+            expirations.put(playerId, DEADLINES.schedule(() -> {
+                requests.remove(playerId, station);
+                cleanup(() -> {
+                    finish(playerId, station);
+                    server.execute(() -> {
+                        if (!closed && !requests.containsKey(playerId) && server.getPlayerList().getPlayer(playerId) == player) send.accept(player, new RadioStop());
+                    });
+                });
+            }, 299, TimeUnit.SECONDS));
+            server.execute(() -> {
+                if (!closed && station.equals(requests.get(playerId)) && station.equals(stations.get(playerId)) && server.getPlayerList().getPlayer(playerId) == player) send.accept(player, bootstrap);
+                else cleanup(() -> finish(playerId, station));
+            });
+            stream.completion().whenComplete((ignored, error) -> cleanup(() -> {
+                if (!station.equals(stations.get(playerId))) return;
+                finish(playerId, station);
+                server.execute(() -> {
+                    if (server.getPlayerList().getPlayer(playerId) != player || closed || requests.containsKey(playerId)) return;
+                    if (error != null && !(error instanceof CancellationException)) source.sendFailure(Component.literal("Radio ingest stopped. Check that the URL serves a public MP3 stream."));
+                    send.accept(player, new RadioStop());
+                });
+            }));
+        } catch (RuntimeException error) {
+            finish(playerId, station);
+            server.execute(() -> {
+                if (server.getPlayerList().getPlayer(playerId) == player && !closed && !requests.containsKey(playerId)) {
+                    source.sendFailure(Component.literal("Radio could not start. Check the UDP port and server resource limits."));
+                    send.accept(player, new RadioStop());
+                }
+            });
+        }
+    }
+
+    private synchronized void finish(UUID player, UUID station) {
+        requests.remove(player, station);
+        if (station.equals(stations.get(player))) stop(player);
+    }
+
+    public static void disconnect(MinecraftServer server, UUID player) {
+        var service = SERVERS.get(server);
+        if (service == null) return;
+        // Revoke authorization before potentially queued resource disposal.
+        service.requests.remove(player); service.capabilities.revoke(player);
+        UUID station = service.stations.get(player);
+        if (station != null) cleanup(() -> service.finish(player, station));
+    }
+
+    private synchronized void stop(UUID player) {
+        stations.remove(player); capabilities.revoke(player);
+        var current = relay; if (current != null) current.revoke(player);
+        var expiry = expirations.remove(player); if (expiry != null) expiry.cancel(false);
+        var stream = streams.remove(player); if (stream != null) stream.close();
+    }
+
+    private static void cleanup(Runnable action) {
+        try { CONTROL.execute(action); }
+        catch (RejectedExecutionException error) { ForkJoinPool.commonPool().execute(action); }
+    }
+
+    public static void stopAll(MinecraftServer server) {
+        var service = SERVERS.remove(server);
+        if (service != null) {
+            service.closed = true; service.requests.clear(); service.stations.clear();
+            cleanup(service::close);
+        }
+    }
+
+    @Override public synchronized void close() {
+        closed = true;
+        MoqAudioServer current = relay;
+        relay = null;
+        stations.clear(); requests.clear();
+        for (var expiry : expirations.values()) expiry.cancel(false);
+        expirations.clear(); ingest.close(); streams.clear();
+        if (current != null) current.close();
+    }
+}
