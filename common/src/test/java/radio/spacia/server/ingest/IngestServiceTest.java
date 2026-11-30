@@ -4,15 +4,18 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class IngestServiceTest {
-    @Test void realChunkedHttpMp3CompletesWithEncodedFrames() throws Exception {
-        byte[] mp3;
-        try (var resource = getClass().getResourceAsStream("/radio/spacia/ingest/tone.mp3")) { mp3 = resource.readAllBytes(); }
+    @ParameterizedTest @ValueSource(strings = {"tone.mp3", "tone-stereo.aac", "tone-mono.aac", "tone-he.aac", "tone-he-v2.aac"})
+    void realChunkedHttpAudioCompletesWithEncodedFrames(String name) throws Exception {
+        byte[] audio;
+        try (var resource = getClass().getResourceAsStream("/radio/spacia/ingest/" + name)) { audio = resource.readAllBytes(); }
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/audio", exchange -> {
-            exchange.sendResponseHeaders(200, 0); exchange.getResponseBody().write(mp3); exchange.close();
+            exchange.sendResponseHeaders(200, 0); exchange.getResponseBody().write(audio); exchange.close();
         });
         server.start();
         try (var service = new IngestService(1, () -> new SecureHttpStream(address -> true))) {
@@ -38,6 +41,24 @@ class IngestServiceTest {
             var replacement = first.completion().thenCompose(ignored -> service.start(uri, f -> {}).completion());
             callback.countDown();
             replacement.get(5, TimeUnit.SECONDS);
+        } finally { server.stop(0); }
+    }
+    @ParameterizedTest @ValueSource(strings = {"tone.mp3", "tone-stereo.aac"})
+    void nativeLinkFailureCompletesExceptionallyAndReleasesItsSlot(String name) throws Exception {
+        byte[] audio;
+        try (var resource = getClass().getResourceAsStream("/radio/spacia/ingest/" + name)) { audio = resource.readAllBytes(); }
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/audio", exchange -> {
+            exchange.sendResponseHeaders(200, audio.length); exchange.getResponseBody().write(audio); exchange.close();
+        });
+        server.start();
+        try (var service = new IngestService(1, () -> new SecureHttpStream(address -> true))) {
+            var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/audio");
+            var playback = service.start(uri, frame -> { throw new UnsatisfiedLinkError("private native diagnostic"); });
+            var failure = assertThrows(ExecutionException.class, () -> playback.completion().get(2, TimeUnit.SECONDS));
+            assertInstanceOf(java.io.IOException.class, failure.getCause());
+            assertEquals("Audio ingest failed: UnsatisfiedLinkError", failure.getCause().getMessage());
+            service.start(uri, frame -> {}).completion().get(2, TimeUnit.SECONDS);
         } finally { server.stop(0); }
     }
     @Test void cancellingQueuedReplacementReleasesItsSlotAndQueueEntry() throws Exception {
@@ -94,12 +115,15 @@ class IngestServiceTest {
             assertThrows(RejectedExecutionException.class, () -> service.start(uri, frame -> fail()));
         } finally { release.countDown(); server.stop(0); }
     }
-    @Test void cancelsBlockedReadAndRejectsUseAfterClose() throws Exception {
+    @ParameterizedTest @ValueSource(strings = {"tone.mp3", "tone-stereo.aac"})
+    void cancelsBlockedReadAndRejectsUseAfterClose(String name) throws Exception {
+        byte[] prefix;
+        try (var resource = getClass().getResourceAsStream("/radio/spacia/ingest/" + name)) { prefix = resource.readNBytes(12); }
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/stall", exchange -> {
-            exchange.sendResponseHeaders(200, 0); exchange.getResponseBody().write(0); exchange.getResponseBody().flush(); entered.countDown();
+            exchange.sendResponseHeaders(200, 0); exchange.getResponseBody().write(prefix); exchange.getResponseBody().flush(); entered.countDown();
             try { release.await(10, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             exchange.close();
         });

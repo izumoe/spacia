@@ -118,5 +118,8 @@ public final class SecureHttpStream implements AutoCloseable {
         }
         @Override public int read() throws IOException { int b = in.read(); count(b < 0 ? 0 : 1); return b; }
         @Override public int read(byte[] b, int off, int len) throws IOException { int n = in.read(b, off, Math.min(len, 8192)); count(n); return n; }
+        @Override public long skip(long length) throws IOException {
+            long skipped = in.skip(Math.min(length, 8192)); count((int)skipped); return skipped;
+        }
     }
 }

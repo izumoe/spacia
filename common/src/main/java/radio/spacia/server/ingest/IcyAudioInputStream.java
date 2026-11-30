@@ -31,4 +31,14 @@ final class IcyAudioInputStream extends FilterInputStream {
         if (len == 0) return 0;
         metadata(); int read = in.read(b, off, Math.min(remaining, len)); if (read > 0) remaining -= read; return read;
     }
+    @Override public long skip(long length) throws IOException {
+        long skipped = 0;
+        while (skipped < length) {
+            metadata();
+            long count = in.skip(Math.min(length - skipped, remaining));
+            if (count == 0) { if (in.read() < 0) break; count = 1; }
+            remaining -= (int)count; skipped += count;
+        }
+        return skipped;
+    }
 }

@@ -74,5 +74,73 @@ class SecureHttpStreamTest {
         assertEquals(1, truncated.read());
         assertThrows(java.io.EOFException.class, truncated::read);
     }
+
+    @Test void skippingIcyAudioCountsOnlyAudioAndRetainsMetadataBoundaries() throws Exception {
+        byte[] interleaved = new byte[5 + 1 + 16 + 5 + 1 + 16 + 3];
+        System.arraycopy("audio".getBytes(StandardCharsets.US_ASCII), 0, interleaved, 0, 5);
+        interleaved[5] = 1;
+        System.arraycopy("music".getBytes(StandardCharsets.US_ASCII), 0, interleaved, 22, 5);
+        interleaved[27] = 1;
+        System.arraycopy("end".getBytes(StandardCharsets.US_ASCII), 0, interleaved, 44, 3);
+        try (var stream = new IcyAudioInputStream(new java.io.ByteArrayInputStream(interleaved), 5)) {
+            assertEquals(0, stream.skip(-1));
+            assertEquals(0, stream.skip(0));
+            stream.skipNBytes(7);
+            assertEquals("sicend", new String(stream.readAllBytes(), StandardCharsets.US_ASCII));
+            assertEquals(0, stream.skip(100));
+        }
+    }
+
+    @Test void detectsTaggedMp3AndAacThroughRealHttpWithIcyMetadata() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        for (String fixture : new String[]{"tone.mp3", "tone-stereo.aac"}) {
+            byte[] audio;
+            try (var input = getClass().getResourceAsStream("/radio/spacia/ingest/" + fixture)) { audio = input.readAllBytes(); }
+            if (fixture.endsWith(".aac")) {
+                var tagged = new java.io.ByteArrayOutputStream();
+                tagged.write(new byte[]{'I', 'D', '3', 4, 0, 0, 0, 0, 0, 32});
+                tagged.write(new byte[32]); tagged.write(audio); audio = tagged.toByteArray();
+            }
+            var encoded = new java.io.ByteArrayOutputStream();
+            for (int start = 0; start < audio.length; start += 16) {
+                int count = Math.min(16, audio.length - start);
+                encoded.write(audio, start, count);
+                if (count == 16) { encoded.write(1); encoded.write(new byte[16]); }
+            }
+            byte[] body = encoded.toByteArray();
+            server.createContext("/" + fixture, exchange -> {
+                exchange.getResponseHeaders().set("icy-metaint", "16");
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write(body); exchange.close();
+            });
+        }
+        server.start();
+        try (var source = new SecureHttpStream(address -> true)) {
+            for (String fixture : new String[]{"tone.mp3", "tone-stereo.aac"}) {
+                var frames = new java.util.ArrayList<radio.spacia.media.OpusFrame>();
+                AudioTranscoder.transcode(source.open(uri(server, "/" + fixture)), frames::add);
+                assertTrue(frames.size() >= 48, fixture + " must survive ID3 and interleaved ICY metadata");
+            }
+        } finally { server.stop(0); }
+    }
+
+    @Test void skippingIcyMetadataStillEnforcesUpstreamBandwidth() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/metadata", exchange -> {
+            exchange.getResponseHeaders().set("icy-metaint", "1");
+            exchange.sendResponseHeaders(200, 0);
+            byte[] block = new byte[1 + 1 + 255 * 16];
+            block[1] = (byte)255;
+            try {
+                for (int i = 0; i < 4096; i++) exchange.getResponseBody().write(block);
+            } catch (java.io.IOException clientClosedAtLimit) {
+            } finally { exchange.close(); }
+        });
+        server.start();
+        try (var source = new SecureHttpStream(address -> true)) {
+            var stream = source.open(uri(server, "/metadata"));
+            assertThrows(java.io.IOException.class, () -> stream.skipNBytes(4096));
+        } finally { server.stop(0); }
+    }
     private static URI uri(HttpServer server, String path) { return URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path); }
 }

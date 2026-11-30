@@ -40,8 +40,8 @@ public final class IngestService implements AutoCloseable {
                 }
                 IOException failure = null;
                 try (var source = playback.source; var input = source.open(uri)) {
-                    Mp3Transcoder.transcode(input, output);
-                } catch (Exception e) {
+                    AudioTranscoder.transcode(input, output);
+                } catch (Exception | LinkageError e) {
                     failure = new IOException("Audio ingest failed: " + e.getClass().getSimpleName());
                 } finally {
                     synchronized (IngestService.this) { active.remove(playback); }

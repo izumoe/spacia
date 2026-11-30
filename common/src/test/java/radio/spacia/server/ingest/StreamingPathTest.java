@@ -7,22 +7,24 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import radio.spacia.client.audio.PcmBuffer;
 import radio.spacia.integration.FramePcmDecoder;
 import radio.spacia.transport.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamingPathTest {
-    @Test
-    void httpMp3TravelsThroughMoqLiteAndDecodesToBoundedPcm() throws Exception {
-        byte[] mp3;
-        try (var input = getClass().getResourceAsStream("/radio/spacia/ingest/tone.mp3")) { mp3 = input.readAllBytes(); }
+    @ParameterizedTest @ValueSource(strings = {"tone.mp3", "tone-stereo.aac", "tone-he.aac", "tone-he-v2.aac"})
+    void httpAudioTravelsThroughMoqLiteAndDecodesToBoundedPcm(String resource) throws Exception {
+        byte[] audio;
+        try (var input = getClass().getResourceAsStream("/radio/spacia/ingest/" + resource)) { audio = input.readAllBytes(); }
         var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         http.createContext("/radio", exchange -> {
+            exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
             exchange.sendResponseHeaders(200, 0);
             try (var output = exchange.getResponseBody()) {
-                for (int i = 0; i < 20; i++) { output.write(mp3); output.flush(); }
+                for (int i = 0; i < 20; i++) { output.write(audio); output.flush(); }
             } catch (java.io.IOException ignored) { }
         });
         http.start();
