@@ -1,5 +1,11 @@
 # Development changelog
 
+## NeoForge player joins
+
+- Fix spawn crashes when Fabric players join NeoForge by handling configuration handshakes on the server thread.
+- Add real two-client joins and simultaneous reconnects to Linux CI, with server-side thread checks and retained logs.
+- Install isolated NeoForge test servers automatically; verify AAC playback, stereo pairs and recovery on 26.3.0.1-beta and 26.3.0.118.
+
 ## Ingest cancellation
 
 - Serialize HTTP shutdown and close the connection pool before cancelling a request, preventing concurrent cleanup from releasing a lease into a closing pool.

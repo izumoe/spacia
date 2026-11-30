@@ -91,7 +91,7 @@ tasks.register('dedicatedTestJar', Jar) {
 
 def neoForgeProject = project(':neoforge')
 tasks.register('prepareDedicatedTest') {
-    dependsOn tasks.named('jar'), tasks.named('dedicatedTestJar'), tasks.named('downloadAssets')
+    dependsOn tasks.named('jar'), tasks.named('dedicatedTestJar'), tasks.named('downloadAssets'), ':neoforge:dedicatedTestJar'
     def output = layout.buildDirectory.file('dedicated-test-launch.json')
     outputs.file(output)
     outputs.upToDateWhen { false }
@@ -116,6 +116,7 @@ tasks.register('prepareDedicatedTest') {
                 mod: tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
                 neoforgeMod: neoForgeProject.tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
                 probe: tasks.named('dedicatedTestJar').get().archiveFile.get().asFile.absolutePath,
+                neoforgeProbe: neoForgeProject.tasks.named('dedicatedTestJar').get().archiveFile.get().asFile.absolutePath,
                 fabricApi: api.absolutePath
         ]))
     }

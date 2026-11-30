@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Exercise packaged mods with a separate local server and two real Fabric clients.
 
-Install a Fabric or NeoForge server under build/dedicated/<loader>-server first.
+Install a Fabric server under build/dedicated/fabric-server first. The NeoForge
+server is installed automatically from its official installer when needed.
 The Minecraft connection uses offline mode on loopback. All worlds and client
 profiles are isolated under build/dedicated; no personal launcher profiles are used.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -15,6 +17,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.request import urlretrieve
 
 ROOT = Path(__file__).resolve().parents[1]
 JAVA = Path(os.environ.get("JAVA_HOME", "")) / "bin" / "java"
@@ -89,6 +92,7 @@ def main():
     parser.add_argument("--loader", choices=("fabric", "neoforge"), required=True)
     parser.add_argument("--stream-url", default="https://icecast.radiofrance.fr/fip-midfi.mp3")
     parser.add_argument("--skip-build", action="store_true", help="Reuse already built packaged jars and launch metadata")
+    parser.add_argument("--join-only", action="store_true", help="Check simultaneous joins and reconnects without starting a station")
     args = parser.parse_args()
     if not JAVA.is_file():
         parser.error("Set JAVA_HOME to a Java 25 JDK")
@@ -96,6 +100,13 @@ def main():
         subprocess.run([str(ROOT / "gradlew"), ":fabric:prepareDedicatedTest", ":neoforge:jar"], cwd=ROOT, check=True)
     launch = json.loads((ROOT / "fabric/build/dedicated-test-launch.json").read_text())
     directory = ROOT / "build/dedicated" / f"{args.loader}-server"
+    if args.loader == "neoforge" and not (directory / f"libraries/net/neoforged/neoforge/{launch['neoforgeVersion']}/unix_args.txt").is_file():
+        directory.mkdir(parents=True, exist_ok=True)
+        version = launch["neoforgeVersion"]
+        installer = directory.parent / f"neoforge-{version}-installer.jar"
+        if not installer.is_file():
+            urlretrieve(f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{version}/neoforge-{version}-installer.jar", installer)
+        subprocess.run([str(JAVA), "-jar", str(installer), "--installServer", str(directory)], cwd=ROOT, check=True)
     if not directory.is_dir():
         parser.error(f"Install the {args.loader} server into {directory} first")
     run = ROOT / "build/dedicated/runs" / f"{args.loader}-{time.time_ns()}"
@@ -117,6 +128,8 @@ def main():
         existing.unlink()
     mod = Path(launch["neoforgeMod"] if args.loader == "neoforge" else launch["mod"])
     shutil.copy2(mod, mods)
+    if args.loader == "neoforge":
+        shutil.copy2(launch["neoforgeProbe"], mods)
     if args.loader == "fabric":
         shutil.copy2(launch["fabricApi"], mods)
         server_args = ["-jar", "fabric-server-launch.jar"]
@@ -147,6 +160,21 @@ def main():
         wait_for("two multiplayer clients", lambda: all(client.read().get("connected") for client in clients), processes, timeout=150)
         first, second = clients
         marker(f"two real Fabric clients connected to packaged {args.loader} server")
+        if args.loader == "neoforge":
+            assert (run / "server.log").read_text().count("Verified spawn preparation on server thread") >= 2
+            marker("both players' spawn preparation ran on the server thread")
+        if args.join_only:
+            for attempt in range(3):
+                for client in clients:
+                    client.command("disconnect", processes)
+                with ThreadPoolExecutor(max_workers=2) as connections:
+                    list(connections.map(lambda client: client.command("reconnect", processes), clients))
+                wait_for("both players rejoined", lambda: all(client.read().get("connected") for client in clients), processes)
+                if args.loader == "neoforge":
+                    assert (run / "server.log").read_text().count("Verified spawn preparation on server thread") >= 2 * (attempt + 2)
+                marker(f"simultaneous reconnect round {attempt + 1}")
+            (run / "passed.json").write_text(json.dumps({"loader": args.loader, "joins": 8, "clients": [client.read() for client in clients]}, indent=2))
+            return
         console("gamemode spectator @a")
         console("tp RadioTest1 5.5 101 0.5 90 0")
         console("tp RadioTest2 5.5 101 3.5 90 0")

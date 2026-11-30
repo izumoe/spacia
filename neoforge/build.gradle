@@ -41,6 +41,20 @@ neoForge {
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
+sourceSets {
+    dedicatedTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+
+tasks.register('dedicatedTestJar', Jar) {
+    dependsOn tasks.named('dedicatedTestClasses')
+    archiveClassifier = 'dedicated-test'
+    destinationDirectory = layout.buildDirectory.dir('dedicated-test')
+    from sourceSets.dedicatedTest.output
+}
+
 // Implement mcgradleconventions loader attribute
 def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
 ['apiElements', 'runtimeElements', 'sourcesElements'].each { variant ->

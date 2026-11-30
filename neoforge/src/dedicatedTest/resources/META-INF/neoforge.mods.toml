@@ -1,0 +1,11 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "spatial_radio_neoforge_test"
+version = "1.0.0"
+displayName = "Spatial Radio dedicated server checks"
+
+[[mixins]]
+config = "spatial_radio.neoforge-test.mixins.json"

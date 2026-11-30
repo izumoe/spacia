@@ -24,3 +24,6 @@ side = "BOTH"
 
 [[mixins]]
 config = "spatial_radio.client.mixins.json"
+
+[[mixins]]
+config = "spatial_radio.neoforge.mixins.json"

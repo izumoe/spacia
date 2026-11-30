@@ -51,6 +51,14 @@ jobs:
           ALSOFT_DRIVERS: 'null'
           LIBGL_ALWAYS_SOFTWARE: 'true'
         run: xvfb-run -a ./gradlew :fabric:runClientGameTest --stacktrace --max-workers=2
+      - name: Run NeoForge dedicated join tests
+        if: runner.os == 'Linux'
+        env:
+          ALSOFT_DRIVERS: 'null'
+          LIBGL_ALWAYS_SOFTWARE: 'true'
+        run: |
+          ./gradlew :fabric:prepareDedicatedTest --stacktrace --max-workers=2
+          xvfb-run -a python scripts/test_dedicated.py --loader neoforge --join-only --skip-build
       - name: Upload Fabric mod
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v5
@@ -85,3 +93,7 @@ jobs:
             fabric/build/run/clientGameTest/logs/
             fabric/build/run/clientGameTest/screenshots/
             fabric/build/run/clientGameTest/crash-reports/
+            build/dedicated/runs/*/server.log
+            build/dedicated/runs/*/passed.json
+            build/dedicated/runs/*/RadioTest*/console.log
+            build/dedicated/runs/*/RadioTest*/status.json
