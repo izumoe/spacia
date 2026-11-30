@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "spatial_radio_codec_profile",
+  "version": "1.0.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["radio.spacia.codecprofile.CodecProfileMod"],
+    "client": ["radio.spacia.client.radio.DedicatedClientProbe"]
+  },
+  "mixins": ["spatial_radio.dedicated-test.mixins.json", "spatial_radio.codec-profile.mixins.json"],
+  "depends": { "fabricloader": "*", "fabric-api": "*", "spatial_radio": "*" }
+}

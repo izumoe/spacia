@@ -50,17 +50,20 @@ def status(directory):
 
 
 class Client:
-    def __init__(self, index, run, launch, port):
+    def __init__(self, index, run, launch, port, *, jvm_options=(), options=None, heap="2G"):
         self.name = f"RadioTest{index}"
         self.directory = run / self.name
         self.directory.mkdir()
-        (self.directory / "options.txt").write_text("onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:5\nmaxFps:30\nenableVsync:false\n")
+        settings = {"onboardAccessibility": "false", "tutorialStep": "none", "pauseOnLostFocus": "false",
+                    "renderDistance": 5, "maxFps": 30, "enableVsync": "false"}
+        settings.update(options or {})
+        (self.directory / "options.txt").write_text("".join(f"{key}:{value}\n" for key, value in settings.items()))
         mods = self.directory / "mods"
         mods.mkdir()
         for artifact in (launch["mod"], launch["probe"], launch["fabricApi"]):
             shutil.copy2(artifact, mods)
         self.log = (self.directory / "console.log").open("w")
-        args = [str(JAVA), *(["-XstartOnFirstThread"] if sys.platform == "darwin" else []), *JVM_OPTIONS, "-Xmx2G",
+        args = [str(JAVA), *(["-XstartOnFirstThread"] if sys.platform == "darwin" else []), *JVM_OPTIONS, f"-Xmx{heap}", *jvm_options,
                 f"-Dspatialradio.test.directory={self.directory}",
                 f"-Dspatialradio.test.server=127.0.0.1:{port}",
                 "-cp", os.pathsep.join(launch["classpath"]), "net.fabricmc.loader.impl.launch.knot.KnotClient",

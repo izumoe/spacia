@@ -1,0 +1,100 @@
+{
+  "recording": {
+    "events": [
+      {
+        "type": "jdk.GCPhasePause",
+        "values": {
+          "startTime": "2026-11-30T15:02:39.864810458-06:00",
+          "duration": "PT0.004065208S",
+          "eventThread": {
+            "osName": "VM Thread",
+            "osThreadId": 19715,
+            "javaName": null,
+            "javaThreadId": 0,
+            "group": null,
+            "virtual": false
+          },
+          "gcId": 0,
+          "name": "GC Pause"
+        }
+      },
+      {
+        "type": "jdk.GarbageCollection",
+        "values": {
+          "startTime": "2026-11-30T15:02:39.864810458-06:00",
+          "duration": "PT0.004065208S",
+          "eventThread": {
+            "osName": "VM Thread",
+            "osThreadId": 19715,
+            "javaName": null,
+            "javaThreadId": 0,
+            "group": null,
+            "virtual": false
+          },
+          "gcId": 0,
+          "name": "G1New",
+          "cause": "G1 Humongous Allocation",
+          "sumOfPauses": "PT0.004065208S",
+          "longestPause": "PT0.004065208S"
+        }
+      },
+      {
+        "type": "jdk.GCPhasePause",
+        "values": {
+          "startTime": "2026-11-30T15:02:39.869392500-06:00",
+          "duration": "PT0.0050265S",
+          "eventThread": {
+            "osName": "VM Thread",
+            "osThreadId": 19715,
+            "javaName": null,
+            "javaThreadId": 0,
+            "group": null,
+            "virtual": false
+          },
+          "gcId": 2,
+          "name": "GC Pause"
+        }
+      },
+      {
+        "type": "jdk.GarbageCollection",
+        "values": {
+          "startTime": "2026-11-30T15:02:39.869392500-06:00",
+          "duration": "PT0.0050265S",
+          "eventThread": {
+            "osName": "VM Thread",
+            "osThreadId": 19715,
+            "javaName": null,
+            "javaThreadId": 0,
+            "group": null,
+            "virtual": false
+          },
+          "gcId": 2,
+          "name": "G1Full",
+          "cause": "System.gc()",
+          "sumOfPauses": "PT0.0050265S",
+          "longestPause": "PT0.0050265S"
+        }
+      },
+      {
+        "type": "jdk.GarbageCollection",
+        "values": {
+          "startTime": "2026-11-30T15:02:39.868883541-06:00",
+          "duration": "PT0.005555542S",
+          "eventThread": {
+            "osName": "G1 Main Marker",
+            "osThreadId": 12547,
+            "javaName": null,
+            "javaThreadId": 0,
+            "group": null,
+            "virtual": false
+          },
+          "gcId": 1,
+          "name": "G1Old",
+          "cause": "G1 Humongous Allocation",
+          "sumOfPauses": "PT0S",
+          "longestPause": "PT0S"
+        }
+      }
+    ]
+  }
+}

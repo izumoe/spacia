@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "radio.spacia.codecprofile.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["ProfileEncoderMixin", "ProfileDecoderMixin", "ProfileTimelineMixin", "ProfileLoopbackMixin"],
+  "client": ["ProfileFrameMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

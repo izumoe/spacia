@@ -45,3 +45,7 @@ replay_*.log
 runs/
 .kotlin/
 logs/
+
+# python
+
+__pycache__/
