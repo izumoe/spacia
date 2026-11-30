@@ -5,6 +5,10 @@ build/
 out/
 classes/
 
+# local documentation
+
+/docs/
+
 # eclipse
 
 *.launch
