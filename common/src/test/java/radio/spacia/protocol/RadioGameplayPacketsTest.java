@@ -23,14 +23,23 @@ class RadioGameplayPacketsTest {
         roundTrip(RadioVoiceStop.CODEC, new RadioVoiceStop(RADIO));
         roundTrip(RadioGain.CODEC, new RadioGain(RADIO, 100));
         roundTrip(RadioError.CODEC, new RadioError(RADIO, "invalid_station"));
+        roundTrip(RadioLink.CODEC, new RadioLink(POS, RADIO, STATION));
+        roundTrip(RadioLink.CODEC, new RadioLink(POS, RADIO, null));
+        roundTrip(GroupSave.CODEC, new GroupSave(POS, RADIO, null, "Downstairs"));
+        roundTrip(GroupSave.CODEC, new GroupSave(POS, RADIO, STATION, "Upstairs"));
+        roundTrip(GroupDelete.CODEC, new GroupDelete(POS, RADIO, STATION));
+        roundTrip(StationSilence.CODEC, new StationSilence(STATION));
+        roundTrip(RadioVoice.CODEC, new RadioVoice(RADIO, STATION, 1, 2, 3, 70, 3));
+        roundTrip(RadioVoice.CODEC, new RadioVoice(RADIO, STATION, 1, 2, 3, 70, -1));
     }
 
     @Test
     void roundTripsPickerWithOnlyTheOwnersUrls() {
         var mine = new RadioPanel.StationInfo(STATION, "Mine", "https://example.com/private", false, true);
         var shared = new RadioPanel.StationInfo(UUID.randomUUID(), "Shared", "", true, false);
-        roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, STATION, true, 80, true, true, List.of(mine, shared)));
-        roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, null, false, 100, false, false, List.of()));
+        roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, STATION, true, 80, true, true, List.of(mine, shared), STATION,
+                List.of(new RadioPanel.GroupInfo(STATION, "Downstairs"))));
+        roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, null, false, 100, false, false, List.of(), null, List.of()));
         assertThrows(IllegalArgumentException.class, () -> new RadioPanel.StationInfo(STATION, "Hidden", "", false, false));
         assertThrows(IllegalArgumentException.class, () -> new RadioPanel.StationInfo(STATION, "Shared", "https://example.com/secret", true, false));
     }
@@ -43,19 +52,19 @@ class RadioGameplayPacketsTest {
         assertThrows(IllegalArgumentException.class, () -> new StationSave(POS, RADIO, null, "Name", "a".repeat(4097), false));
         var row = new RadioPanel.StationInfo(STATION, "Shared", "", true, false);
         assertThrows(IllegalArgumentException.class, () -> new RadioPanel(POS, RADIO, null, false, 100, true, false,
-                java.util.Collections.nCopies(257, row)));
+                java.util.Collections.nCopies(257, row), null, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new RadioVoice(RADIO, STATION, Double.NaN, 0, 0, 100, -1));
+        assertThrows(IllegalArgumentException.class, () -> new RadioVoice(RADIO, STATION, 0, 0, 0, 100, 16));
     }
 
     @Test
     void roundTripsVoiceCredentials() {
         var bootstrap = new RadioBootstrap("localhost", 25566, new byte[32], new byte[32], STATION, 1.5, 2.5, 3.5);
-        var packet = new RadioVoice(bootstrap, RADIO, 65);
+        var packet = new StationPlayback(bootstrap);
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
-            RadioVoice.CODEC.encode(buffer, packet);
-            var copy = RadioVoice.CODEC.decode(buffer);
-            assertEquals(RADIO, copy.radio());
-            assertEquals(65, copy.volume());
+            StationPlayback.CODEC.encode(buffer, packet);
+            var copy = StationPlayback.CODEC.decode(buffer);
             assertEquals(STATION, copy.bootstrap().station());
             assertArrayEquals(bootstrap.token(), copy.bootstrap().token());
             assertEquals(0, buffer.readableBytes());

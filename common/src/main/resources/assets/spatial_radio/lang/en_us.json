@@ -21,5 +21,18 @@
   "spatial_radio.error.not_your_station": "You can only edit your stations.",
   "spatial_radio.error.station_limit": "Your station list is full.",
   "spatial_radio.error.invalid_station": "Enter a name and a valid stream URL.",
-  "spatial_radio.error.not_your_radio": "This radio belongs to someone else."
+  "spatial_radio.error.not_your_radio": "This radio belongs to someone else.",
+  "block.spatial_radio.multiroom_speaker": "Multiroom speaker",
+  "block.spatial_radio.bookshelf_speaker": "Bookshelf speaker",
+  "block.spatial_radio.floorstanding_speaker": "Floorstanding speaker",
+  "block.spatial_radio.speaker_stand": "Speaker stand",
+  "spatial_radio.link_speakers": "Link speakers",
+  "spatial_radio.group": "Group",
+  "spatial_radio.new_group": "New group",
+  "spatial_radio.unlink": "Unlink",
+  "spatial_radio.delete_group": "Delete group?",
+  "spatial_radio.error.group_unavailable": "Group unavailable.",
+  "spatial_radio.error.not_your_group": "You can only edit your groups.",
+  "spatial_radio.error.group_limit": "Your group list is full.",
+  "spatial_radio.error.invalid_group": "Choose a different group name."
 }

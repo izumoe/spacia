@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "PPP",
+    "PNP",
+    "PPP"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "N": "minecraft:note_block"
+  },
+  "result": {
+    "id": "spatial_radio:bookshelf_speaker",
+    "count": 1
+  }
+}

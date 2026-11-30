@@ -18,11 +18,11 @@ public record StationSave(BlockPos pos, UUID radio, UUID id, String name, String
     }
     private void write(FriendlyByteBuf buffer) {
         buffer.writeBlockPos(pos).writeUUID(radio);
-        RadioPackets.writeStation(buffer, id);
+        RadioPackets.writeOptionalId(buffer, id);
         buffer.writeUtf(name, 48).writeUtf(url, 4096).writeBoolean(isPublic);
     }
     private static StationSave read(FriendlyByteBuf buffer) {
-        return new StationSave(buffer.readBlockPos(), buffer.readUUID(), RadioPackets.readStation(buffer), buffer.readUtf(48), buffer.readUtf(4096), buffer.readBoolean());
+        return new StationSave(buffer.readBlockPos(), buffer.readUUID(), RadioPackets.readOptionalId(buffer), buffer.readUtf(48), buffer.readUtf(4096), buffer.readBoolean());
     }
     @Override public Type<StationSave> type() { return TYPE; }
 }

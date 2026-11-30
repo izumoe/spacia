@@ -18,6 +18,7 @@ final class StationScreen extends Screen {
     private boolean isPublic;
     private Component error;
     private Button save;
+    private EditBox nameBox;
     private int left, top, panelWidth;
 
     StationScreen(RadioScreen radio, RadioPanel.StationInfo station) {
@@ -30,7 +31,7 @@ final class StationScreen extends Screen {
     @Override
     protected void init() {
         panelWidth = Math.min(300, width - 24); left = (width - panelWidth) / 2; top = (height - 208) / 2;
-        var nameBox = addRenderableWidget(new EditBox(font, left, top + 42, panelWidth, 20, Component.translatable("spatial_radio.name")));
+        nameBox = addRenderableWidget(new EditBox(font, left, top + 42, panelWidth, 20, Component.translatable("spatial_radio.name")));
         nameBox.setMaxLength(48); nameBox.setValue(name);
         var urlBox = addRenderableWidget(new EditBox(font, left, top + 86, panelWidth, 20, Component.translatable("spatial_radio.stream_url")));
         urlBox.setMaxLength(4096); urlBox.setValue(url);
@@ -54,8 +55,10 @@ final class StationScreen extends Screen {
         }
         nameBox.setResponder(value -> { name = value; validate(); });
         urlBox.setResponder(value -> { url = value; validate(); });
-        validate(); setInitialFocus(nameBox);
+        validate();
     }
+
+    @Override protected void setInitialFocus() { setInitialFocus(nameBox); }
 
     private Component visibility() { return Component.translatable(isPublic ? "spatial_radio.public" : "spatial_radio.private"); }
     private void validate() { save.active = !name.isBlank() && !url.isBlank(); }

@@ -16,6 +16,7 @@ public final class RadioBlockEntity extends BlockEntity {
     private UUID id = UUID.randomUUID();
     private UUID owner;
     private UUID station;
+    private UUID group;
     private boolean enabled;
     private int volume = 100;
 
@@ -25,6 +26,7 @@ public final class RadioBlockEntity extends BlockEntity {
     void regenerateIdentity() { id = UUID.randomUUID(); setChanged(); }
     public UUID owner() { return owner; }
     public UUID station() { return station; }
+    public UUID group() { return group; }
     public boolean enabled() { return enabled; }
     public int volume() { return volume; }
     public boolean canEdit(UUID player) { return owner != null && owner.equals(player); }
@@ -51,6 +53,11 @@ public final class RadioBlockEntity extends BlockEntity {
         changed();
     }
 
+    public void link(UUID player, UUID group) {
+        if (!canEdit(player)) throw new SecurityException("Radio belongs to another player");
+        this.group = group; setChanged();
+    }
+
     private void changed() {
         setChanged();
         if (level instanceof ServerLevel && getBlockState().getValue(BlockStateProperties.LIT) != enabled) {
@@ -66,6 +73,7 @@ public final class RadioBlockEntity extends BlockEntity {
         id = input.read("radio", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
         owner = input.read("owner", UUIDUtil.CODEC).orElse(null);
         station = input.read("station", UUIDUtil.CODEC).orElse(null);
+        group = input.read("group", UUIDUtil.CODEC).orElse(null);
         int savedVolume = input.getIntOr("volume", 100);
         volume = savedVolume >= 0 && savedVolume <= 100 ? savedVolume : 100;
         enabled = owner != null && station != null && input.getBooleanOr("enabled", false);
@@ -78,6 +86,7 @@ public final class RadioBlockEntity extends BlockEntity {
         output.store("radio", UUIDUtil.CODEC, id);
         output.storeNullable("owner", UUIDUtil.CODEC, owner);
         output.storeNullable("station", UUIDUtil.CODEC, station);
+        output.storeNullable("group", UUIDUtil.CODEC, group);
         output.putBoolean("enabled", enabled);
         output.putInt("volume", volume);
     }

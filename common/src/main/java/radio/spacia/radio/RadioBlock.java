@@ -1,6 +1,7 @@
 package radio.spacia.radio;
 
 import java.util.Map;
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,44 +21,81 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.RotationSegment;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class RadioBlock extends BaseEntityBlock {
-    private static final Map<Direction, VoxelShape> SHAPES = Shapes.rotateHorizontal(Shapes.or(
-            Block.box(2, 0, 3, 14, 10, 13), Block.box(5, 10, 6, 11, 13, 10), Block.box(12, 10, 9, 13, 16, 10)));
+    private static final Map<RadioKind, VoxelShape[]> SHAPES = Map.of(
+            RadioKind.RADIO, rotations(Shapes.or(Block.box(2, 0, 3, 14, 10, 13),
+                    Block.box(5, 10, 6, 11, 13, 10), Block.box(12, 10, 9, 13, 16, 10))),
+            RadioKind.MULTIROOM, rotations(Shapes.or(Block.box(4, 1, 4, 12, 9, 12), Block.box(5, 0, 5, 11, 1, 11))),
+            RadioKind.BOOKSHELF, rotations(Block.box(3, 0, 3, 13, 12, 13)),
+            RadioKind.FLOORSTANDING, rotations(Shapes.or(Block.box(4, 1, 4, 12, 16, 12), Block.box(3, 0, 3, 13, 1, 13))));
+    private final RadioKind kind;
 
-    public RadioBlock(BlockBehaviour.Properties properties) {
+    public RadioBlock(BlockBehaviour.Properties properties, RadioKind kind) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH)
+        this.kind = Objects.requireNonNull(kind);
+        registerDefaultState(stateDefinition.any().setValue(BlockStateProperties.ROTATION_16, 0)
                 .setValue(BlockStateProperties.LIT, false));
     }
 
+    public RadioKind kind() { return kind; }
+
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(BlockStateProperties.HORIZONTAL_FACING, BlockStateProperties.LIT);
+        builder.add(BlockStateProperties.ROTATION_16, BlockStateProperties.LIT);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, context.getHorizontalDirection().getOpposite());
+        return defaultBlockState().setValue(BlockStateProperties.ROTATION_16, RotationSegment.convertToSegment(context.getRotation()));
     }
 
     @Override
     protected BlockState rotate(BlockState state, Rotation rotation) {
-        return state.setValue(BlockStateProperties.HORIZONTAL_FACING, rotation.rotation().rotate(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
+        return state.setValue(BlockStateProperties.ROTATION_16, rotation.rotate(state.getValue(BlockStateProperties.ROTATION_16), 16));
     }
 
     @Override
     protected BlockState mirror(BlockState state, Mirror mirror) {
-        return state.setValue(BlockStateProperties.HORIZONTAL_FACING, mirror.rotation().rotate(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
+        return state.setValue(BlockStateProperties.ROTATION_16, mirror.mirror(state.getValue(BlockStateProperties.ROTATION_16), 16));
     }
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return SHAPES.get(state.getValue(BlockStateProperties.HORIZONTAL_FACING));
+        return SHAPES.get(kind)[state.getValue(BlockStateProperties.ROTATION_16)];
+    }
+
+    /** Intermediate collision boxes conservatively enclose each angled cabinet part. */
+    private static VoxelShape[] rotations(VoxelShape north) {
+        var result = new VoxelShape[16];
+        var cardinals = Shapes.rotateHorizontal(north);
+        result[0] = cardinals.get(Direction.NORTH);
+        result[4] = cardinals.get(Direction.EAST);
+        result[8] = cardinals.get(Direction.SOUTH);
+        result[12] = cardinals.get(Direction.WEST);
+        var boxes = north.toAabbs();
+        for (int rotation = 1; rotation < 16; rotation++) {
+            if (result[rotation] != null) continue;
+            double angle = Math.toRadians(rotation * 22.5);
+            double cos = Math.cos(angle), sin = Math.sin(angle);
+            VoxelShape shape = Shapes.empty();
+            for (var box : boxes) {
+                double x = (box.minX + box.maxX) / 2 - 0.5, z = (box.minZ + box.maxZ) / 2 - 0.5;
+                double centerX = 0.5 + x * cos - z * sin, centerZ = 0.5 + x * sin + z * cos;
+                double halfX = (box.maxX - box.minX) / 2, halfZ = (box.maxZ - box.minZ) / 2;
+                double extentX = Math.abs(cos) * halfX + Math.abs(sin) * halfZ;
+                double extentZ = Math.abs(sin) * halfX + Math.abs(cos) * halfZ;
+                shape = Shapes.or(shape, Shapes.box(centerX - extentX, box.minY, centerZ - extentZ,
+                        centerX + extentX, box.maxY, centerZ + extentZ));
+            }
+            result[rotation] = shape.optimize();
+        }
+        return result;
     }
 
     @Override

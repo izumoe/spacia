@@ -26,10 +26,21 @@ public final class SpatialRadioFabric implements ModInitializer {
     public void onInitialize() {
         SpatialRadio.initialize();
         Registry.register(BuiltInRegistries.BLOCK, RadioContent.ID, RadioContent.RADIO);
+        Registry.register(BuiltInRegistries.BLOCK, RadioContent.MULTIROOM_ID, RadioContent.MULTIROOM);
+        Registry.register(BuiltInRegistries.BLOCK, RadioContent.BOOKSHELF_ID, RadioContent.BOOKSHELF);
+        Registry.register(BuiltInRegistries.BLOCK, RadioContent.FLOORSTANDING_ID, RadioContent.FLOORSTANDING);
+        Registry.register(BuiltInRegistries.BLOCK, RadioContent.STAND_ID, RadioContent.STAND);
         Registry.register(BuiltInRegistries.ITEM, RadioContent.ID, RadioContent.RADIO_ITEM);
+        Registry.register(BuiltInRegistries.ITEM, RadioContent.MULTIROOM_ID, RadioContent.MULTIROOM_ITEM);
+        Registry.register(BuiltInRegistries.ITEM, RadioContent.BOOKSHELF_ID, RadioContent.BOOKSHELF_ITEM);
+        Registry.register(BuiltInRegistries.ITEM, RadioContent.FLOORSTANDING_ID, RadioContent.FLOORSTANDING_ITEM);
+        Registry.register(BuiltInRegistries.ITEM, RadioContent.STAND_ID, RadioContent.STAND_ITEM);
         Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, RadioContent.ID, RadioContent.RADIO_ENTITY);
         CreativeModeTabEvents.modifyOutputEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("functional_blocks")))
-                .register(entries -> entries.accept(RadioContent.RADIO_ITEM));
+                .register(entries -> {
+                    entries.accept(RadioContent.RADIO_ITEM); entries.accept(RadioContent.MULTIROOM_ITEM);
+                    entries.accept(RadioContent.BOOKSHELF_ITEM); entries.accept(RadioContent.FLOORSTANDING_ITEM); entries.accept(RadioContent.STAND_ITEM);
+                });
         RadioGameplay.initialize(SpatialRadioFabric::send);
         PayloadTypeRegistry.clientboundPlay().register(RadioBootstrap.TYPE, RadioBootstrap.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioStop.TYPE, RadioStop.CODEC);
@@ -38,15 +49,26 @@ public final class SpatialRadioFabric implements ModInitializer {
         PayloadTypeRegistry.clientboundPlay().register(RadioVoice.TYPE, RadioVoice.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioVoiceStop.TYPE, RadioVoiceStop.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioGain.TYPE, RadioGain.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(StationPlayback.TYPE, StationPlayback.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(StationSilence.TYPE, StationSilence.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RadioConfigure.TYPE, RadioConfigure.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(StationSave.TYPE, StationSave.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(StationDelete.TYPE, StationDelete.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(RadioLink.TYPE, RadioLink.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(GroupSave.TYPE, GroupSave.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(GroupDelete.TYPE, GroupDelete.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(RadioConfigure.TYPE, (payload, context) ->
                 context.server().execute(() -> RadioGameplay.configure(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(StationSave.TYPE, (payload, context) ->
                 context.server().execute(() -> RadioGameplay.save(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(StationDelete.TYPE, (payload, context) ->
                 context.server().execute(() -> RadioGameplay.delete(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(RadioLink.TYPE, (payload, context) ->
+                context.server().execute(() -> RadioGameplay.link(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(GroupSave.TYPE, (payload, context) ->
+                context.server().execute(() -> RadioGameplay.saveGroup(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(GroupDelete.TYPE, (payload, context) ->
+                context.server().execute(() -> RadioGameplay.deleteGroup(context.player(), payload)));
         CommandRegistrationCallback.EVENT.register((dispatcher, context, environment) -> RadioStreamServer.register(dispatcher, SpatialRadioFabric::send));
         ServerTickEvents.END_SERVER_TICK.register(RadioGameplay::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {

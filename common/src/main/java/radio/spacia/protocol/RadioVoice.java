@@ -7,15 +7,22 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
-public record RadioVoice(RadioBootstrap bootstrap, UUID radio, int volume) implements CustomPacketPayload {
+public record RadioVoice(UUID radio, UUID station, double x, double y, double z, int volume, int direction) implements CustomPacketPayload {
     public static final Type<RadioVoice> TYPE = new Type<>(Identifier.fromNamespaceAndPath("spatial_radio", "voice"));
     public static final StreamCodec<FriendlyByteBuf, RadioVoice> CODEC = CustomPacketPayload.codec(RadioVoice::write, RadioVoice::read);
 
-    public RadioVoice { Objects.requireNonNull(bootstrap); Objects.requireNonNull(radio); RadioPackets.checkVolume(volume); }
-    private void write(FriendlyByteBuf buffer) {
-        RadioBootstrap.CODEC.encode(buffer, bootstrap);
-        buffer.writeUUID(radio).writeVarInt(volume);
+    public RadioVoice {
+        Objects.requireNonNull(radio); Objects.requireNonNull(station); RadioPackets.checkVolume(volume);
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || direction < -1 || direction > 15) {
+            throw new IllegalArgumentException("Invalid radio position or direction");
+        }
     }
-    private static RadioVoice read(FriendlyByteBuf buffer) { return new RadioVoice(RadioBootstrap.CODEC.decode(buffer), buffer.readUUID(), buffer.readVarInt()); }
+    private void write(FriendlyByteBuf buffer) {
+        buffer.writeUUID(radio).writeUUID(station).writeDouble(x).writeDouble(y).writeDouble(z).writeVarInt(volume).writeByte(direction);
+    }
+    private static RadioVoice read(FriendlyByteBuf buffer) {
+        return new RadioVoice(buffer.readUUID(), buffer.readUUID(), buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),
+                buffer.readVarInt(), buffer.readByte());
+    }
     @Override public Type<RadioVoice> type() { return TYPE; }
 }

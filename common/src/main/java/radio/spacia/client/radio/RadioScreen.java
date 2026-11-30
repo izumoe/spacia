@@ -37,7 +37,8 @@ public final class RadioScreen extends Screen {
         if (minecraft.level == null || minecraft.player == null || !minecraft.level.isLoaded(data.pos())) return;
         Screen current = minecraft.gui.screen();
         boolean matching = current instanceof RadioScreen radio && radio.data.radio().equals(data.radio())
-                || current instanceof StationScreen editor && editor.radio.data.radio().equals(data.radio());
+                || current instanceof StationScreen editor && editor.radio.data.radio().equals(data.radio())
+                || current instanceof RadioGroupScreen groups && groups.radio.data.radio().equals(data.radio());
         if (!data.open() && !matching) return;
         var screen = new RadioScreen(data);
         if (current instanceof RadioScreen previous && previous.data.radio().equals(data.radio())) {
@@ -53,10 +54,11 @@ public final class RadioScreen extends Screen {
             radio.error = radio.font.plainSubstrByWidth(message.getString(), radio.panelWidth);
         }
         else if (screen instanceof StationScreen editor && editor.radio.data.radio().equals(packet.radio())) editor.showError(message);
+        else if (screen instanceof RadioGroupScreen groups && groups.radio.data.radio().equals(packet.radio())) groups.showError(message);
     }
 
     private RadioScreen(RadioPanel data) {
-        super(Component.translatable("block.spatial_radio.radio"));
+        super(Minecraft.getInstance().level.getBlockState(data.pos()).getBlock().getName());
         this.data = data; volume = data.volume(); enabled = data.enabled(); station = data.station();
         publicTab = data.stations().stream().noneMatch(RadioPanel.StationInfo::mine);
     }
@@ -76,8 +78,8 @@ public final class RadioScreen extends Screen {
             if (row.id().equals(station)) selectedName = row.name();
         }
         selectedName = font.plainSubstrByWidth(selectedName, panelWidth);
-        rows = Math.clamp(Math.max(mineCount, publicCount), 2, Math.clamp((height - 156) / 22, 2, 6));
-        left = (width - panelWidth) / 2; top = (height - (150 + rows * 22)) / 2;
+        rows = Math.clamp(Math.max(mineCount, publicCount), 2, Math.clamp((height - 182) / 22, 2, 6));
+        left = (width - panelWidth) / 2; top = (height - (176 + rows * 22)) / 2;
         var power = addRenderableWidget(Button.builder(Component.translatable(enabled ? "spatial_radio.on" : "spatial_radio.off"), button -> {
             enabled = !enabled;
             button.setMessage(Component.translatable(enabled ? "spatial_radio.on" : "spatial_radio.off"));
@@ -86,14 +88,19 @@ public final class RadioScreen extends Screen {
         power.active = data.editable() && station != null;
         var slider = addRenderableWidget(new VolumeSlider(left + 82, top + 28, panelWidth - 82));
         slider.active = data.editable();
+        var groupName = data.groups().stream().filter(group -> group.id().equals(data.group())).findFirst();
+        var groupButton = addRenderableWidget(Button.builder(groupName.<Component>map(group -> Component.literal(group.name()))
+                .orElse(Component.translatable("spatial_radio.link_speakers")), button -> minecraft.gui.setScreen(new RadioGroupScreen(this)))
+                .bounds(left, top + 71, panelWidth, 20).build());
+        groupButton.active = data.editable();
         int half = (panelWidth - 6) / 2;
         var mine = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.my_stations"), button -> {
             publicTab = false; page = 0; rebuildWidgets();
-        }).bounds(left, top + 71, half, 20).build());
+        }).bounds(left, top + 97, half, 20).build());
         mine.active = publicTab;
         var shared = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.public"), button -> {
             publicTab = true; page = 0; rebuildWidgets();
-        }).bounds(left + half + 6, top + 71, panelWidth - half - 6, 20).build());
+        }).bounds(left + half + 6, top + 97, panelWidth - half - 6, 20).build());
         shared.active = !publicTab;
         pages = Math.max(1, (visible.size() + rows - 1) / rows);
         page = Math.clamp(page, 0, pages - 1);
@@ -102,18 +109,18 @@ public final class RadioScreen extends Screen {
             var row = visible.get(page * rows + i);
             var choose = addRenderableWidget(Button.builder(Component.literal(row.name()), button -> {
                 station = row.id(); apply();
-            }).bounds(left, top + 96 + i * 22, panelWidth, 20).build());
+            }).bounds(left, top + 122 + i * 22, panelWidth, 20).build());
             choose.active = data.editable() && !row.id().equals(station);
         }
         if (pages > 1) {
             var previous = addRenderableWidget(Button.builder(Component.literal("<"), button -> { page--; rebuildWidgets(); })
-                    .bounds(left, top + 100 + rows * 22, 24, 20).build());
+                    .bounds(left, top + 126 + rows * 22, 24, 20).build());
             previous.active = page > 0;
             var next = addRenderableWidget(Button.builder(Component.literal(">"), button -> { page++; rebuildWidgets(); })
-                    .bounds(left + panelWidth - 24, top + 100 + rows * 22, 24, 20).build());
+                    .bounds(left + panelWidth - 24, top + 126 + rows * 22, 24, 20).build());
             next.active = page + 1 < pages;
         }
-        int third = (panelWidth - 10) / 3, bottom = top + 124 + rows * 22;
+        int third = (panelWidth - 10) / 3, bottom = top + 150 + rows * 22;
         var create = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.new_station"), button ->
                 minecraft.gui.setScreen(new StationScreen(this, null))).bounds(left, bottom, third, 20).build());
         create.active = data.editable();
@@ -132,12 +139,12 @@ public final class RadioScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        graphics.fill(left - 8, top, left + panelWidth + 8, top + 150 + rows * 22, 0xe8202228);
+        graphics.fill(left - 8, top, left + panelWidth + 8, top + 176 + rows * 22, 0xe8202228);
         graphics.centeredText(font, title, width / 2, top + 10, 0xffffffff);
         graphics.centeredText(font, error == null ? selectedName : error,
                 width / 2, top + 55, error == null ? 0xffc3c6cc : 0xffff9990);
-        if (visible.isEmpty()) graphics.centeredText(font, Component.translatable("spatial_radio.no_stations"), width / 2, top + 105, 0xffa9adb5);
-        if (pages > 1) graphics.centeredText(font, pageLabel, width / 2, top + 106 + rows * 22, 0xffc3c6cc);
+        if (visible.isEmpty()) graphics.centeredText(font, Component.translatable("spatial_radio.no_stations"), width / 2, top + 131, 0xffa9adb5);
+        if (pages > 1) graphics.centeredText(font, pageLabel, width / 2, top + 132 + rows * 22, 0xffc3c6cc);
         super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 

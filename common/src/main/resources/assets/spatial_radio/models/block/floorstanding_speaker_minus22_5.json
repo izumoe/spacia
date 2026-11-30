@@ -1,0 +1,19 @@
+{
+  "parent": "spatial_radio:block/floorstanding_speaker",
+  "elements": [
+    {"from": [3, 0, 3], "to": [13, 1, 13],
+     "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 22.5},
+     "faces": {
+       "down": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "up": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "south": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "east": {"texture": "#metal", "uv": [0, 0, 16, 16]}
+     }},
+    {"from": [4, 1, 4], "to": [12, 16, 12],
+     "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 22.5},
+     "faces": {
+       "down": {"texture": "#case", "uv": [0, 0, 16, 16]}, "up": {"texture": "#case", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#front", "uv": [0, 0, 16, 16]}, "south": {"texture": "#case", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#case", "uv": [0, 0, 16, 16]}, "east": {"texture": "#case", "uv": [0, 0, 16, 16]}
+     }}
+  ]
+}

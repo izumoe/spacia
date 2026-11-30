@@ -21,6 +21,8 @@ public final class SpatialRadioFabricClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(RadioVoice.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));
         ClientPlayNetworking.registerGlobalReceiver(RadioVoiceStop.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.stop(payload.radio())));
         ClientPlayNetworking.registerGlobalReceiver(RadioGain.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.gain(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(StationPlayback.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(StationSilence.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.stopStation(payload.station())));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             RadioStreamClient.stop();
             radio.spacia.client.audio.SpatialAudio.stopTestTone();

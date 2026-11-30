@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import radio.spacia.integration.client.RadioStreamClient;
 import radio.spacia.protocol.RadioBootstrap;
 import radio.spacia.protocol.RadioVoice;
+import radio.spacia.protocol.StationPlayback;
 import radio.spacia.transport.CapabilityRegistry;
 import radio.spacia.transport.MoqAudioServer;
 
@@ -25,7 +26,8 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
                     if (message.content().getString().equals(expected)) notified.set(true);
                     return true;
                 });
-                RadioStreamClient.accept(new RadioVoice(bootstrap, UUID.randomUUID(), 100));
+                RadioStreamClient.accept(new StationPlayback(bootstrap));
+                RadioStreamClient.accept(new RadioVoice(UUID.randomUUID(), bootstrap.station(), 0, 0, 0, 100, -1));
             });
             try { context.waitFor(client -> notified.get(), 200); }
             finally {
@@ -35,5 +37,6 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
                 });
             }
         }
+        radio.spacia.GameTestCompletion.passed(getClass());
     }
 }

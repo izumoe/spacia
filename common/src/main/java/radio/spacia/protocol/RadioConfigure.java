@@ -17,11 +17,11 @@ public record RadioConfigure(BlockPos pos, UUID radio, UUID station, boolean ena
     }
     private void write(FriendlyByteBuf buffer) {
         buffer.writeBlockPos(pos).writeUUID(radio);
-        RadioPackets.writeStation(buffer, station);
+        RadioPackets.writeOptionalId(buffer, station);
         buffer.writeBoolean(enabled).writeVarInt(volume);
     }
     private static RadioConfigure read(FriendlyByteBuf buffer) {
-        return new RadioConfigure(buffer.readBlockPos(), buffer.readUUID(), RadioPackets.readStation(buffer), buffer.readBoolean(), buffer.readVarInt());
+        return new RadioConfigure(buffer.readBlockPos(), buffer.readUUID(), RadioPackets.readOptionalId(buffer), buffer.readBoolean(), buffer.readVarInt());
     }
     @Override public Type<RadioConfigure> type() { return TYPE; }
 }

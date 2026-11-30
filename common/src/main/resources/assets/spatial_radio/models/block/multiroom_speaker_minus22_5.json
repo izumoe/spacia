@@ -1,0 +1,26 @@
+{
+  "parent": "spatial_radio:block/multiroom_speaker",
+  "elements": [
+    {"from": [5, 0, 5], "to": [11, 1, 11],
+     "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 22.5},
+     "faces": {
+       "down": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "up": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "south": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "east": {"texture": "#metal", "uv": [0, 0, 16, 16]}
+     }},
+    {"from": [4, 1, 4], "to": [12, 8, 12],
+     "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 22.5},
+     "faces": {
+       "down": {"texture": "#wrap", "uv": [0, 0, 16, 16]}, "up": {"texture": "#wrap", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#wrap", "uv": [0, 0, 16, 16]}, "south": {"texture": "#wrap", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#wrap", "uv": [0, 0, 16, 16]}, "east": {"texture": "#wrap", "uv": [0, 0, 16, 16]}
+     }},
+    {"from": [4, 8, 4], "to": [12, 9, 12],
+     "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 22.5},
+     "faces": {
+       "down": {"texture": "#case", "uv": [0, 0, 16, 16]}, "up": {"texture": "#cap_top", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#case", "uv": [0, 0, 16, 16]}, "south": {"texture": "#case", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#case", "uv": [0, 0, 16, 16]}, "east": {"texture": "#case", "uv": [0, 0, 16, 16]}
+     }}
+  ]
+}

@@ -37,12 +37,23 @@ public final class SpatialRadioNeoForge {
 
     private static void registerContent(RegisterEvent event) {
         event.register(Registries.BLOCK, RadioContent.ID, () -> RadioContent.RADIO);
+        event.register(Registries.BLOCK, RadioContent.MULTIROOM_ID, () -> RadioContent.MULTIROOM);
+        event.register(Registries.BLOCK, RadioContent.BOOKSHELF_ID, () -> RadioContent.BOOKSHELF);
+        event.register(Registries.BLOCK, RadioContent.FLOORSTANDING_ID, () -> RadioContent.FLOORSTANDING);
+        event.register(Registries.BLOCK, RadioContent.STAND_ID, () -> RadioContent.STAND);
         event.register(Registries.ITEM, RadioContent.ID, () -> RadioContent.RADIO_ITEM);
+        event.register(Registries.ITEM, RadioContent.MULTIROOM_ID, () -> RadioContent.MULTIROOM_ITEM);
+        event.register(Registries.ITEM, RadioContent.BOOKSHELF_ID, () -> RadioContent.BOOKSHELF_ITEM);
+        event.register(Registries.ITEM, RadioContent.FLOORSTANDING_ID, () -> RadioContent.FLOORSTANDING_ITEM);
+        event.register(Registries.ITEM, RadioContent.STAND_ID, () -> RadioContent.STAND_ITEM);
         event.register(Registries.BLOCK_ENTITY_TYPE, RadioContent.ID, () -> RadioContent.RADIO_ENTITY);
     }
 
     private static void creativeContents(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey().identifier().equals(Identifier.withDefaultNamespace("functional_blocks"))) event.accept(RadioContent.RADIO_ITEM);
+        if (event.getTabKey().identifier().equals(Identifier.withDefaultNamespace("functional_blocks"))) {
+            event.accept(RadioContent.RADIO_ITEM); event.accept(RadioContent.MULTIROOM_ITEM);
+            event.accept(RadioContent.BOOKSHELF_ITEM); event.accept(RadioContent.FLOORSTANDING_ITEM); event.accept(RadioContent.STAND_ITEM);
+        }
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
@@ -54,9 +65,14 @@ public final class SpatialRadioNeoForge {
         registrar.playToClient(RadioVoice.TYPE, RadioVoice.CODEC);
         registrar.playToClient(RadioVoiceStop.TYPE, RadioVoiceStop.CODEC);
         registrar.playToClient(RadioGain.TYPE, RadioGain.CODEC);
+        registrar.playToClient(StationPlayback.TYPE, StationPlayback.CODEC);
+        registrar.playToClient(StationSilence.TYPE, StationSilence.CODEC);
         registrar.playToServer(RadioConfigure.TYPE, RadioConfigure.CODEC, (payload, context) -> RadioGameplay.configure((ServerPlayer)context.player(), payload));
         registrar.playToServer(StationSave.TYPE, StationSave.CODEC, (payload, context) -> RadioGameplay.save((ServerPlayer)context.player(), payload));
         registrar.playToServer(StationDelete.TYPE, StationDelete.CODEC, (payload, context) -> RadioGameplay.delete((ServerPlayer)context.player(), payload));
+        registrar.playToServer(RadioLink.TYPE, RadioLink.CODEC, (payload, context) -> RadioGameplay.link((ServerPlayer)context.player(), payload));
+        registrar.playToServer(GroupSave.TYPE, GroupSave.CODEC, (payload, context) -> RadioGameplay.saveGroup((ServerPlayer)context.player(), payload));
+        registrar.playToServer(GroupDelete.TYPE, GroupDelete.CODEC, (payload, context) -> RadioGameplay.deleteGroup((ServerPlayer)context.player(), payload));
     }
     private static void commands(RegisterCommandsEvent event) {
         RadioStreamServer.register(event.getDispatcher(), SpatialRadioNeoForge::send);

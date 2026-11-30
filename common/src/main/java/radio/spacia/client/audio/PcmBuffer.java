@@ -3,7 +3,7 @@ package radio.spacia.client.audio;
 import java.nio.ByteBuffer;
 
 /** Bounded mono PCM queue. Overflow drops old samples to stay near live audio. */
-public final class PcmBuffer implements AutoCloseable {
+public final class PcmBuffer implements PcmInput {
     private final short[] samples;
     private int start;
     private int size;

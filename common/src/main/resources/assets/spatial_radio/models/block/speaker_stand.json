@@ -1,0 +1,24 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"particle": "spatial_radio:block/speaker_metal", "metal": "spatial_radio:block/speaker_metal"},
+  "elements": [
+    {"from": [3, 0, 3], "to": [13, 1, 13],
+     "faces": {
+       "down": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "up": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "south": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "east": {"texture": "#metal", "uv": [0, 0, 16, 16]}
+     }},
+    {"from": [7, 1, 7], "to": [9, 14, 9],
+     "faces": {
+       "down": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "up": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "south": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "east": {"texture": "#metal", "uv": [0, 0, 16, 16]}
+     }},
+    {"from": [3, 14, 3], "to": [13, 16, 13],
+     "faces": {
+       "down": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "up": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "south": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "east": {"texture": "#metal", "uv": [0, 0, 16, 16]}
+     }}
+  ]
+}

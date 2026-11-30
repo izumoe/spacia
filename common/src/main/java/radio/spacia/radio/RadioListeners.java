@@ -36,7 +36,7 @@ final class RadioListeners {
         for (var candidate : candidates) {
             if (selected.size() == 64) break;
             int count = counts.getOrDefault(candidate.key().player(), 0);
-            if (count == 4 || !stationIds.contains(candidate.emitter().station()) && stationIds.size() == 4) continue;
+            if (count == 32 || !stationIds.contains(candidate.emitter().station()) && stationIds.size() == 4) continue;
             stationIds.add(candidate.emitter().station());
             counts.put(candidate.key().player(), count + 1);
             selected.put(candidate.key(), candidate.emitter());

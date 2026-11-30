@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/multiroom_speaker_minus22_5",
+  "textures": {
+    "cap_top": "spatial_radio:block/multiroom_top_on"
+  }
+}

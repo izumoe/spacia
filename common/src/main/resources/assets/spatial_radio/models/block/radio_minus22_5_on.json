@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/radio_minus22_5",
+  "textures": {
+    "front": "spatial_radio:block/radio_front_on"
+  }
+}

@@ -78,5 +78,6 @@ public final class RadioOcclusionGameTest implements FabricClientGameTest {
             }
         }
         context.waitFor(client -> SpatialAudio.musicGain() == 1);
+        radio.spacia.GameTestCompletion.passed(getClass());
     }
 }

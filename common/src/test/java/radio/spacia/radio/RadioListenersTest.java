@@ -23,17 +23,16 @@ class RadioListenersTest {
     }
 
     @Test
-    void choosesOnlyTheNearestFourRadiosInTheListenersDimension() {
+    void supportsMultiroomGroupsAndKeepsTheNearestThirtyTwoSpeakers() {
         UUID station = UUID.randomUUID();
         var far = emitter(station, 45);
         var near = emitter(station, 1);
-        var middle = emitter(station, 20);
-        var fourth = emitter(station, 30);
-        var last = emitter(station, 40);
         var wrongDimension = new RadioListeners.Emitter(UUID.randomUUID(), near.station(), NETHER, 0, 0, 0, 100);
         var muted = new RadioListeners.Emitter(UUID.randomUUID(), near.station(), OVERWORLD, 0, 0, 0, 0);
-        var selected = RadioListeners.select(List.of(listener(0)), List.of(far, near, middle, fourth, last, wrongDimension, muted), Set.of());
-        assertEquals(4, selected.size());
+        var radios = new java.util.ArrayList<RadioListeners.Emitter>(List.of(far, near, wrongDimension, muted));
+        for (int i = 2; i <= 32; i++) radios.add(emitter(station, i));
+        var selected = RadioListeners.select(List.of(listener(0)), radios, Set.of());
+        assertEquals(32, selected.size());
         assertFalse(selected.containsValue(far));
         assertFalse(selected.containsValue(wrongDimension));
         assertFalse(selected.containsValue(muted));
@@ -50,7 +49,7 @@ class RadioListenersTest {
         var result = RadioListeners.select(listeners, radios, Set.of());
         assertTrue(result.size() > 4, "Each listener can hear radios already using a station pipeline");
         assertEquals(4, result.values().stream().map(RadioListeners.Emitter::station).distinct().count());
-        for (var listener : listeners) assertTrue(result.keySet().stream().filter(key -> key.player().equals(listener.player())).count() <= 4);
+        for (var listener : listeners) assertTrue(result.keySet().stream().filter(key -> key.player().equals(listener.player())).count() <= 32);
     }
 
     @Test

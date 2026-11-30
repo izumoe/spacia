@@ -1,19 +1,35 @@
 package radio.spacia.radio;
 
 import java.util.UUID;
+import java.util.Arrays;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import radio.spacia.station.StationCatalog;
 
 /** Runs with the loader's real content registration and world registries. */
@@ -27,6 +43,7 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
                 volumeAndStationRemoval();
                 defaults(server.registryAccess());
                 orientation();
+                variants(server);
                 var level = server.overworld();
                 var pos = new BlockPos(0, 100, 0);
                 level.setBlock(pos, RadioContent.RADIO.defaultBlockState(), 3);
@@ -55,9 +72,21 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
                 check(original.owner().equals(copied.owner()) && original.station().equals(copied.station()) && copied.volume() == 37,
                         "Cloning did not preserve radio settings");
             });
+            world.getServer().runCommand("fill -7 100 -10 10 100 4 minecraft:stone");
+            world.getServer().runCommand("fill -7 101 -3 10 104 3 minecraft:air");
+            world.getServer().runCommand("setblock -3 101 0 spatial_radio:radio[rotation=1]");
+            world.getServer().runCommand("setblock 0 101 0 spatial_radio:multiroom_speaker[rotation=1]");
+            world.getServer().runCommand("setblock 3 101 0 spatial_radio:speaker_stand");
+            world.getServer().runCommand("setblock 3 102 0 spatial_radio:bookshelf_speaker[rotation=15]");
+            world.getServer().runCommand("setblock 6 101 0 spatial_radio:floorstanding_speaker[rotation=15]");
+            world.getServer().runCommand("tp @p 1.5 101 -7.5 0 8");
+            world.getConnection().waitForClientboundPackets();
+            context.waitTicks(20);
+            context.takeScreenshot("speaker-angles");
         }
         context.waitFor(client -> Thread.getAllStackTraces().keySet().stream()
                 .noneMatch(thread -> thread.isAlive() && thread.getName().equals("Spatial Radio stations")), 200);
+        radio.spacia.GameTestCompletion.passed(getClass());
     }
 
     private static void ownership() {
@@ -116,11 +145,90 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
     }
 
     private static void orientation() {
-        var north = RadioContent.RADIO.defaultBlockState();
-        check(north.rotate(Rotation.CLOCKWISE_90).getValue(BlockStateProperties.HORIZONTAL_FACING) == Direction.EAST, "Radio rotation failed");
-        check(north.mirror(Mirror.LEFT_RIGHT).getValue(BlockStateProperties.HORIZONTAL_FACING) == Direction.SOUTH, "North radio mirror failed");
-        var west = north.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST);
-        check(west.mirror(Mirror.FRONT_BACK).getValue(BlockStateProperties.HORIZONTAL_FACING) == Direction.EAST, "West radio mirror failed");
+        for (var block : new RadioBlock[]{RadioContent.RADIO, RadioContent.MULTIROOM, RadioContent.BOOKSHELF, RadioContent.FLOORSTANDING}) {
+            check(block.defaultBlockState().getValue(BlockStateProperties.ROTATION_16) == 0, "Default speaker rotation changed");
+            for (int rotation = 0; rotation < 16; rotation++) {
+                var state = block.defaultBlockState().setValue(BlockStateProperties.ROTATION_16, rotation).setValue(BlockStateProperties.LIT, true);
+                check(state.rotate(Rotation.CLOCKWISE_90).getValue(BlockStateProperties.ROTATION_16) == (rotation + 4) % 16, "Quarter-turn rotation failed");
+                check(state.rotate(Rotation.CLOCKWISE_180).getValue(BlockStateProperties.ROTATION_16) == (rotation + 8) % 16, "Half-turn rotation failed");
+                check(state.rotate(Rotation.COUNTERCLOCKWISE_90).getValue(BlockStateProperties.ROTATION_16) == (rotation + 12) % 16, "Counterclockwise rotation failed");
+                check(state.mirror(Mirror.LEFT_RIGHT).getValue(BlockStateProperties.ROTATION_16) == (24 - rotation) % 16, "Left-right speaker mirror failed");
+                check(state.mirror(Mirror.FRONT_BACK).getValue(BlockStateProperties.ROTATION_16) == (16 - rotation) % 16, "Front-back speaker mirror failed");
+                check(state.rotate(Rotation.CLOCKWISE_90).getValue(BlockStateProperties.LIT), "Rotation changed the speaker power");
+            }
+        }
+    }
+
+    private static void variants(MinecraftServer server) {
+        var level = server.overworld();
+        var player = server.getPlayerList().getPlayers().getFirst();
+        RadioBlock[] blocks = {RadioContent.RADIO, RadioContent.MULTIROOM, RadioContent.BOOKSHELF, RadioContent.FLOORSTANDING};
+        BlockItem[] items = {RadioContent.RADIO_ITEM, RadioContent.MULTIROOM_ITEM, RadioContent.BOOKSHELF_ITEM, RadioContent.FLOORSTANDING_ITEM};
+        RadioKind[] kinds = {RadioKind.RADIO, RadioKind.MULTIROOM, RadioKind.BOOKSHELF, RadioKind.FLOORSTANDING};
+        for (int i = 0; i < blocks.length; i++) {
+            var block = blocks[i];
+            check(block.kind() == kinds[i], "Speaker kind was lost");
+            check(block.kind().directional() == (kinds[i] != RadioKind.MULTIROOM), "Unexpected speaker directivity");
+            check(block.kind().sourceHeight() > 0 && block.kind().sourceHeight() <= 1, "Source outside the speaker block");
+            var pos = new BlockPos(i * 2, 100, 4);
+            level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 3);
+            float previousYaw = player.getYRot();
+            for (int rotation = 0; rotation < 16; rotation++) {
+                player.setYRot(rotation * 22.5f);
+                var placement = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, new ItemStack(items[i]),
+                        new BlockHitResult(Vec3.atCenterOf(pos.below()).add(0, 0.5, 0), Direction.UP, pos.below(), false));
+                check(items[i].place(placement).consumesAction(), "Speaker item could not be placed");
+                var state = level.getBlockState(pos);
+                check(state.is(block) && state.getValue(BlockStateProperties.ROTATION_16) == rotation, "Speaker did not follow head-style placement");
+                check(level.getBlockEntity(pos) instanceof RadioBlockEntity, "Speaker lacks its radio block entity");
+                var entity = (RadioBlockEntity)level.getBlockEntity(pos);
+                check(entity.canEdit(player.getUUID()), "Placed speaker did not acquire its owner");
+                var shape = state.getShape(level, pos);
+                check(shape.min(Direction.Axis.X) >= 0 && shape.max(Direction.Axis.X) <= 1
+                        && shape.min(Direction.Axis.Z) >= 0 && shape.max(Direction.Axis.Z) <= 1
+                        && shape.max(Direction.Axis.Y) <= 1, "Angled speaker shape exceeds its block");
+                var drops = Block.getDrops(state, level, pos, entity);
+                check(drops.size() == 1 && drops.getFirst().is(items[i]), "Speaker drops the wrong item");
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+            }
+            player.setYRot(previousYaw);
+            level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), 3);
+        }
+        var stand = new BlockPos(0, 100, 6);
+        level.setBlock(stand.below(), Blocks.STONE.defaultBlockState(), 3);
+        var standPlacement = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, new ItemStack(RadioContent.STAND_ITEM),
+                new BlockHitResult(Vec3.atCenterOf(stand.below()).add(0, 0.5, 0), Direction.UP, stand.below(), false));
+        check(RadioContent.STAND_ITEM.place(standPlacement).consumesAction(), "Stand could not be placed");
+        check(level.getBlockEntity(stand) == null && Block.canSupportCenter(level, stand, Direction.UP), "Stand did not provide a speaker support");
+        var speakerPlacement = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, new ItemStack(RadioContent.BOOKSHELF_ITEM),
+                new BlockHitResult(Vec3.atCenterOf(stand).add(0, 0.5, 0), Direction.UP, stand, false));
+        check(RadioContent.BOOKSHELF_ITEM.place(speakerPlacement).consumesAction(), "Bookshelf speaker could not be placed on the stand");
+        check(level.getBlockState(stand.above()).is(RadioContent.BOOKSHELF), "Stand-mounted speaker replaced the stand");
+        var standDrops = Block.getDrops(level.getBlockState(stand), level, stand, null);
+        check(standDrops.size() == 1 && standDrops.getFirst().is(RadioContent.STAND_ITEM), "Stand drops the wrong item");
+        level.setBlock(stand.above(), Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(stand, Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(stand.below(), Blocks.AIR.defaultBlockState(), 3);
+
+        recipe(server, "radio", RadioContent.RADIO_ITEM, Items.AIR, Items.IRON_INGOT, Items.AIR,
+                Items.OAK_PLANKS, Items.NOTE_BLOCK, Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS);
+        recipe(server, "multiroom_speaker", RadioContent.MULTIROOM_ITEM, Items.AIR, Items.IRON_INGOT, Items.AIR,
+                Items.IRON_INGOT, Items.NOTE_BLOCK, Items.IRON_INGOT, Items.AIR, Items.REDSTONE, Items.AIR);
+        recipe(server, "bookshelf_speaker", RadioContent.BOOKSHELF_ITEM, Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS,
+                Items.OAK_PLANKS, Items.NOTE_BLOCK, Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS);
+        recipe(server, "floorstanding_speaker", RadioContent.FLOORSTANDING_ITEM, Items.OAK_PLANKS, Items.NOTE_BLOCK, Items.OAK_PLANKS,
+                Items.OAK_PLANKS, Items.NOTE_BLOCK, Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS, Items.OAK_PLANKS);
+        recipe(server, "speaker_stand", RadioContent.STAND_ITEM, Items.AIR, Items.IRON_INGOT, Items.AIR,
+                Items.AIR, Items.IRON_INGOT, Items.AIR, Items.IRON_INGOT, Items.IRON_INGOT, Items.IRON_INGOT);
+    }
+
+    private static void recipe(MinecraftServer server, String name, Item expected, Item... ingredients) {
+        var id = ResourceKey.create(Registries.RECIPE, Identifier.fromNamespaceAndPath("spatial_radio", name));
+        var recipe = server.getRecipeManager().byKey(id).orElseThrow().value();
+        check(recipe instanceof ShapedRecipe, "Missing shaped recipe for " + name);
+        var input = CraftingInput.of(3, 3, Arrays.stream(ingredients).map(ItemStack::new).toList());
+        check(((ShapedRecipe)recipe).matches(input, server.overworld()), "Crafting ingredients did not match " + name);
+        check(((ShapedRecipe)recipe).assemble(input).is(expected), "Crafting produced the wrong " + name);
     }
 
     private static RadioBlockEntity radio() { return new RadioBlockEntity(BlockPos.ZERO, RadioContent.RADIO.defaultBlockState()); }

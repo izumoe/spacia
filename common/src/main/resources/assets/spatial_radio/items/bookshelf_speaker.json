@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "spatial_radio:block/bookshelf_speaker"
+  }
+}

@@ -30,6 +30,8 @@ public final class SpatialRadioNeoForgeClient {
         event.register(RadioVoice.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
         event.register(RadioVoiceStop.TYPE, (payload, context) -> RadioStreamClient.stop(payload.radio()));
         event.register(RadioGain.TYPE, (payload, context) -> RadioStreamClient.gain(payload));
+        event.register(StationPlayback.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
+        event.register(StationSilence.TYPE, (payload, context) -> RadioStreamClient.stopStation(payload.station()));
     }
 
     @SubscribeEvent

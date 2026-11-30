@@ -9,12 +9,12 @@ import net.minecraft.client.sounds.AudioStream;
 public final class PcmAudioStream implements AudioStream {
     public static final int BUFFER_BYTES = 9600;
     private static final AudioFormat FORMAT = new AudioFormat(48000, 16, 1, true, false);
-    private final PcmBuffer pcm;
+    private final PcmInput pcm;
     private final ByteBuffer output = ByteBuffer.allocateDirect(BUFFER_BYTES).order(ByteOrder.nativeOrder());
     private volatile boolean closed;
     private final OcclusionFilter filter = new OcclusionFilter();
 
-    public PcmAudioStream(PcmBuffer pcm) {
+    public PcmAudioStream(PcmInput pcm) {
         this.pcm = pcm;
     }
 

@@ -20,16 +20,19 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
     static final Identifier ID = Identifier.fromNamespaceAndPath("spatial_radio", "pcm");
     private final Object level;
     private final Vec3 position;
+    private final int direction;
     private final CompletableFuture<AudioStream> stream;
     private volatile boolean stopped;
     private float radioVolume = 1;
     private int occlusionTicks;
     private Occlusion occlusion = Occlusion.CLEAR;
 
-    PcmSound(Vec3 position, CompletableFuture<AudioStream> stream) {
+    PcmSound(Vec3 position, CompletableFuture<AudioStream> stream, int direction) {
         super(ID, SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
+        if (direction < -1 || direction > 15) throw new IllegalArgumentException("Invalid speaker direction");
         this.level = Minecraft.getInstance().level;
         this.position = position;
+        this.direction = direction;
         this.stream = stream;
         this.x = position.x;
         this.y = position.y;
@@ -66,7 +69,9 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
             return;
         }
         Vec3 listener = minecraft.gameRenderer.mainCamera().position();
-        volume = DistanceAttenuation.gain(listener.distanceTo(position), 48) * BASE_VOLUME * radioVolume;
+        double dx = listener.x - position.x, dy = listener.y - position.y, dz = listener.z - position.z;
+        volume = DistanceAttenuation.gain(Math.sqrt(dx * dx + dy * dy + dz * dz), 48) * BASE_VOLUME * radioVolume
+                * SpeakerDirectivity.gain(direction, dx, dy, dz);
         if (--occlusionTicks <= 0) {
             occlusionTicks = 5;
             occlusion = BlockOcclusion.sample(minecraft.level, position, listener, SoundPhysicsBridge.active());

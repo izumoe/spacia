@@ -11,6 +11,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FramePcmDecoderTest {
     @Test
+    void sharedStationOutputReceivesMediaPositionsAndPublicationResets() {
+        var times = new java.util.ArrayList<Long>();
+        var samples = new java.util.ArrayList<short[]>();
+        var resets = new java.util.concurrent.atomic.AtomicInteger();
+        try (var encoder = new OpusCodec.Encoder(2, 96000);
+             var decoder = new FramePcmDecoder((decoded, sampleTime) -> { times.add(sampleTime); samples.add(decoded); }, resets::incrementAndGet)) {
+            byte[] data = encoder.encode(new short[1920]);
+            UUID first = UUID.randomUUID(), next = UUID.randomUUID();
+            assertTrue(decoder.accept(new OpusFrame(first, 5, 4800, 2, data)));
+            assertFalse(decoder.accept(new OpusFrame(first, 5, 4800, 2, data)));
+            assertTrue(decoder.accept(new OpusFrame(first, 8, 7680, 2, data)));
+            assertTrue(decoder.accept(new OpusFrame(next, 0, 0, 2, data)));
+            assertFalse(decoder.accept(new OpusFrame(first, 9, 8640, 2, data)));
+            assertEquals(java.util.List.of(4800L, 7680L, 0L), times);
+            assertEquals(2, resets.get());
+            assertTrue(samples.stream().allMatch(pcm -> pcm.length == 960));
+        }
+    }
+
+    @Test
     void decodesOnceDownmixesAndIgnoresDuplicates() {
         var buffer = new PcmBuffer(48000);
         try (var encoder = new OpusCodec.Encoder(2, 96000); var decoder = new FramePcmDecoder(buffer)) {

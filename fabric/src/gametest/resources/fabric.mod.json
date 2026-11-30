@@ -6,6 +6,7 @@
   "entrypoints": {
     "fabric-client-gametest": [
       "radio.spacia.client.radio.RadioPlaybackLifecycleGameTest",
+      "radio.spacia.client.audio.SpeakerAudioGameTest",
       "radio.spacia.radio.RadioBlockGameTest",
       "radio.spacia.client.radio.RadioGameplayGameTest",
       "radio.spacia.client.audio.RadioOcclusionGameTest"

@@ -1,0 +1,6 @@
+{
+  "parent": "spatial_radio:block/floorstanding_speaker_minus22_5",
+  "textures": {
+    "front": "spatial_radio:block/floorstanding_speaker_front_on"
+  }
+}

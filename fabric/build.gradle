@@ -63,3 +63,15 @@ fabricApi {
         enableClientGameTests = true
     }
 }
+
+tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+    systemProperty('spatialradio.port', '0')
+    doLast {
+        def log = layout.buildDirectory.file('run/clientGameTest/logs/latest.log').get().asFile
+        def output = log.text
+        def tests = new groovy.json.JsonSlurper().parse(file('src/gametest/resources/fabric.mod.json')).entrypoints.'fabric-client-gametest'
+        if (output.contains('Client gametests failed') || tests.any { !output.contains("Passed ${it}") }) {
+            throw new GradleException("Client game tests did not complete successfully. See ${log}.")
+        }
+    }
+}

@@ -1,0 +1,18 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"particle": "spatial_radio:block/floorstanding_speaker_front", "case": "spatial_radio:block/floorstanding_case", "front": "spatial_radio:block/floorstanding_speaker_front", "metal": "spatial_radio:block/speaker_metal"},
+  "elements": [
+    {"from": [3, 0, 3], "to": [13, 1, 13],
+     "faces": {
+       "down": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "up": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "south": {"texture": "#metal", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#metal", "uv": [0, 0, 16, 16]}, "east": {"texture": "#metal", "uv": [0, 0, 16, 16]}
+     }},
+    {"from": [4, 1, 4], "to": [12, 16, 12],
+     "faces": {
+       "down": {"texture": "#case", "uv": [0, 0, 16, 16]}, "up": {"texture": "#case", "uv": [0, 0, 16, 16]},
+       "north": {"texture": "#front", "uv": [0, 0, 16, 16]}, "south": {"texture": "#case", "uv": [0, 0, 16, 16]},
+       "west": {"texture": "#case", "uv": [0, 0, 16, 16]}, "east": {"texture": "#case", "uv": [0, 0, 16, 16]}
+     }}
+  ]
+}
