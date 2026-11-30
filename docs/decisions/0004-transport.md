@@ -20,6 +20,10 @@ The native server generates an ephemeral self-signed certificate. Its SHA-256 fi
 
 Native handle shutdown, coroutine cancellation, capability expiry, server closure and client closure are explicit. Automatic native reconnect is disabled because a consumed capability cannot safely be replayed; reconnect requires a fresh capability from the game session.
 
+The client requests recovery with a station-only StationRetry payload over the Minecraft connection. The server refreshes listener eligibility, validates the player/dimension/current station demand and rate-limits each eligible pair before revoking its old lease and issuing a fresh single-use capability. The client retains its station session and emitters, clears stale PCM and retries after 1, 2, 4, 8, 16 and then at most every 30 seconds while eligible. A single-slot renewal queue and per-attempt revisions reject stale frames and callbacks. Stops, world changes and disconnects cancel recovery. Operator streams keep their original position and five-minute expiry.
+
+Tests force actual native media closure, require a new authenticated connection and fresh nonzero PCM, and verify player disconnect/rejoin while another listener continues. These run with packaged Fabric clients against separate packaged Fabric and NeoForge dedicated servers.
+
 ## Packaging and checks
 
 The Maven Central JVM jar contains native libraries for macOS arm64, Linux arm64/x86-64 and Windows x86-64. It does not contain macOS x86-64. Only macOS arm64 execution has been verified here. The binding requests JNA 5.19.1; Minecraft's JNA 5.17.0 is used to avoid two JNA runtimes, and the native endpoint smoke test passes with that version. Other platforms need execution checks before being advertised as supported.

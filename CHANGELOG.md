@@ -1,5 +1,17 @@
 # Development changelog
 
+## AAC and automatic recovery
+
+- Accept direct AAC/ADTS streams alongside MP3, including LC, HE-AAC and HE-AACv2.
+- Check real decoded pitch and channels, reject malformed frames and implicit format changes, and retain bounded HTTP ingest and cancellation.
+- Recover media connections with fresh game-session credentials and capped backoff while listeners remain eligible.
+- Preserve shared station sessions and speaker definitions during media renewal; cancel obsolete recovery work on stop or world change.
+- Correct ID3/CRC skipping through ICY metadata and count skipped metadata against upstream bandwidth limits.
+- Complete failed ingest futures on native linkage errors and release their admission slots.
+- Fix production NeoForge module discovery and native resource placement; retain the Java 25 library view and each codec's platform resources together.
+- Add an isolated two-client harness and verify packaged Fabric/NeoForge dedicated playback, private/public stations, linked controls, media recovery and player rejoining.
+- Include AAC dependency notices; release source/relinking and project licensing work remains.
+
 ## Radios and linked speakers
 
 - Add a craftable radio, multiroom speaker, bookshelf speaker, floorstanding speaker and stand on both loaders.

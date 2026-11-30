@@ -1,6 +1,6 @@
 # Spatial Radio
 
-Radios and speakers for Minecraft 26.3 on Fabric and NeoForge. Play MP3 internet radio from placed blocks, save stations and link speakers across rooms.
+Radios and speakers for Minecraft 26.3 on Fabric and NeoForge. Play MP3 or AAC internet radio from placed blocks, save stations and link speakers across rooms.
 
 Includes a radio, multiroom speaker, bookshelf speaker, floorstanding speaker and a separate speaker stand.
 
@@ -21,7 +21,7 @@ Loader jars are written to `fabric/build/libs` and `neoforge/build/libs`. The ar
 Run the corresponding `runServer` task for a dedicated development server. Fabric requires accepting Minecraft's EULA in `fabric/runs/server/eula.txt` before it will start.
 ## Use a radio
 
-Craft a radio or speaker, or find it in Functional Blocks. Place it and right-click to choose a station, switch power or adjust volume. Add a station with its name and direct MP3 stream URL.
+Craft a radio or speaker, or find it in Functional Blocks. Place it and right-click to choose a station, switch power or adjust volume. Add a station with its name and direct MP3 or AAC stream URL.
 
 Private stations can only be selected by their owner; public stations appear in everyone's picker. Nearby players can hear either. Station edits and radio controls belong to their owner, and settings save with the world.
 
@@ -48,7 +48,7 @@ The tone and command stream anchor at your position. Stream commands require gam
 
 The server opens UDP port 25566 when the first stream starts. Dedicated-server clients need access to that UDP port. `-Dspatialradio.port=...` changes the port; `-Dspatialradio.host=...` sets an advertised host when it differs from the Minecraft connection host. Singleplayer binds the relay to loopback.
 
-Gameplay shares one server ingest per saved station and one client subscription, decoder and playback clock per station. It supports four active gameplay stations, 32 nearby speakers per client and 64 total listener/speaker pairs. Streams idle for ten seconds before stopping; active gameplay leases renew automatically. Direct public HTTP(S) MP3 streams are supported. AAC, playlists, HLS and private-network streams are unsupported. A dropped media connection currently waits for lease renewal or a new subscription; immediate client reconnect remains unfinished.
+Gameplay shares one server ingest per saved station and one client subscription, decoder and playback clock per station. It supports four active gameplay stations, 32 nearby speakers per client and 64 total listener/speaker pairs. Streams idle for ten seconds before stopping; active gameplay leases renew automatically. Dropped media connections retry automatically while the station remains eligible. Direct public HTTP(S) MP3 and AAC/ADTS streams are supported, including AAC-LC, HE-AAC and HE-AACv2 with mono/stereo output at 8 to 48 kHz. Playlists, HLS, MP4 files and private-network streams are unsupported.
 
 ## Verification and limits
 
@@ -56,8 +56,10 @@ The deterministic suite covers PCM behavior, codec round trips, HTTP restriction
 
 Run `./gradlew :fabric:runClientGameTest` for real world checks: station/group screens, ownership, saving and reopening, crafting, drops, all 16 angles, directional audio, 32 sound channels, wool and cleanup. `SPATIAL_RADIO_LIVE_SMOKE=true ./gradlew :fabric:runClientGameTest` also plays a live station through six linked speakers and checks pause recovery, exhausted sound-handle recovery and wool blocking. The game opens and closes automatically; its temporary worlds and screenshots live under `fabric/build/run/clientGameTest`. Completion checks reject interrupted runs.
 
-Both development clients and the NeoForge dedicated server start on macOS arm64. Fabric world checks pass with and without Sound Physics Remastered 1.5.4, including the live stream path. Tests verify block geometry and filtered PCM, but subjective listening, reload/device switching, NeoForge world acoustics, packaged loader installation and mixed-loader multiplayer still need manual checks. The Fabric game-test launcher emits upstream development warnings, including unavailable Realms authentication. Linux and Windows execution is configured in CI but has not been run from this workspace. The moq-lite binding has no macOS Intel binary.
+Packaged Fabric and NeoForge dedicated servers pass local playback checks with two production Fabric clients on macOS arm64. These verify actual nonzero PCM, private/public stations, linked controls, forced media reconnect and player disconnect/rejoin. MP3, live AAC-LC and live HE-AAC paths pass. See [dedicated-server testing](docs/testing-dedicated.md) for reproduction and limits.
+
+Both development clients start. Fabric world checks pass with and without Sound Physics Remastered 1.5.4, including the live stream path. Subjective listening, reload/device switching, packaged NeoForge client playback, remote hosting and long-running resource measurements remain unverified. The Fabric game-test launcher emits upstream development warnings, including unavailable Realms authentication. Linux and Windows execution is configured in CI but has not been run from this workspace. The moq-lite binding has no macOS Intel binary.
 
 Shared Java code lives in `common`. A small Kotlin bridge wraps the coroutine-based moq-lite binding. Loader-specific hooks live in `fabric` and `neoforge`. See the [implementation plan](docs/implementation-plan.md), [gameplay decisions](docs/decisions/0007-radio-gameplay.md) and [playback decisions](docs/decisions/0008-shared-speaker-playback.md).
 
-The project license has not been chosen. Dependency licenses and packaging limits are recorded in the decision documents; release distribution needs a separate license and notices pass.
+The project license has not been chosen. Dependency licenses and packaging limits are recorded in the decision documents. AAC dependency notices are included in `META-INF/licenses/spatial-radio-aac`; release distribution still needs the required corresponding source and relinking materials, plus the project's license and remaining dependency notices.
