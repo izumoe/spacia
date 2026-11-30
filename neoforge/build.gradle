@@ -61,6 +61,16 @@ sourceSets.configureEach {
 }
 
 def mediaArtifacts = configurations.mediaLibraries.resolvedConfiguration.resolvedArtifacts
+// NeoForge scans only root packages, including those exported by a versioned module descriptor.
+def java25Library = Attribute.of('radio.spacia.java25-library', Boolean)
+dependencies {
+    artifactTypes.getByName('jar').attributes.attribute(java25Library, false)
+    registerTransform(Java25Library) {
+        from.attribute(java25Library, false)
+        to.attribute(java25Library, true)
+    }
+}
+configurations.jarJar.attributes.attribute(java25Library, true)
 // LWJGL classifier jars share a JPMS module name, so keep their platform resources together.
 def nativeArtifacts = mediaArtifacts.findAll { it.moduleVersion.id.group == 'org.lwjgl' && it.classifier?.startsWith('natives-') }
 mediaArtifacts.findAll { !nativeArtifacts.contains(it) }.each { artifact ->
