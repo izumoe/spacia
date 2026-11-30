@@ -43,12 +43,12 @@ class RadioGameplayPacketsTest {
         for (int tilt = -2; tilt <= 2; tilt++) {
             roundTrip(RadioTiltConfigure.CODEC, new RadioTiltConfigure(POS, RADIO, tilt));
             roundTrip(RadioVoice.CODEC, new RadioVoice(RADIO, STATION, 1, 2, 3, 70, 3, SpeakerChannel.RIGHT, tilt));
-            roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, null, false, 100, true, false, List.of(), null, List.of(), SpeakerChannel.MONO, tilt));
+            roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, null, false, 100, true, false, List.of(), null, List.of(), SpeakerChannel.MONO, tilt, false));
         }
         for (int invalid : new int[]{-3, 3, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
             assertThrows(IllegalArgumentException.class, () -> new RadioTiltConfigure(POS, RADIO, invalid));
             assertThrows(IllegalArgumentException.class, () -> new RadioVoice(RADIO, STATION, 0, 0, 0, 100, 0, SpeakerChannel.MONO, invalid));
-            assertThrows(IllegalArgumentException.class, () -> new RadioPanel(POS, RADIO, null, false, 100, true, false, List.of(), null, List.of(), SpeakerChannel.MONO, invalid));
+            assertThrows(IllegalArgumentException.class, () -> new RadioPanel(POS, RADIO, null, false, 100, true, false, List.of(), null, List.of(), SpeakerChannel.MONO, invalid, false));
         }
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
@@ -59,8 +59,8 @@ class RadioGameplayPacketsTest {
             buffer.setByte(buffer.writerIndex() - 1, 3);
             assertThrows(IllegalArgumentException.class, () -> RadioVoice.CODEC.decode(buffer));
             buffer.clear();
-            RadioPanel.CODEC.encode(buffer, new RadioPanel(POS, RADIO, null, false, 100, true, false, List.of(), null, List.of(), SpeakerChannel.MONO, 0));
-            buffer.setByte(buffer.writerIndex() - 1, 253);
+            RadioPanel.CODEC.encode(buffer, new RadioPanel(POS, RADIO, null, false, 100, true, false, List.of(), null, List.of(), SpeakerChannel.MONO, 0, false));
+            buffer.setByte(buffer.writerIndex() - 2, 253);
             assertThrows(IllegalArgumentException.class, () -> RadioPanel.CODEC.decode(buffer));
         } finally { buffer.release(); }
     }
@@ -70,8 +70,8 @@ class RadioGameplayPacketsTest {
         var mine = new RadioPanel.StationInfo(STATION, "Mine", "https://example.com/private", false, true);
         var shared = new RadioPanel.StationInfo(UUID.randomUUID(), "Shared", "", true, false);
         roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, STATION, true, 80, true, true, List.of(mine, shared), STATION,
-                List.of(new RadioPanel.GroupInfo(STATION, "Downstairs")), SpeakerChannel.LEFT, 0));
-        roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, null, false, 100, false, false, List.of(), null, List.of(), SpeakerChannel.MONO, 0));
+                List.of(new RadioPanel.GroupInfo(STATION, "Downstairs")), SpeakerChannel.LEFT, 0, true));
+        roundTrip(RadioPanel.CODEC, new RadioPanel(POS, RADIO, null, false, 100, false, false, List.of(), null, List.of(), SpeakerChannel.MONO, 0, false));
         assertThrows(IllegalArgumentException.class, () -> new RadioPanel.StationInfo(STATION, "Hidden", "", false, false));
         assertThrows(IllegalArgumentException.class, () -> new RadioPanel.StationInfo(STATION, "Shared", "https://example.com/secret", true, false));
     }
@@ -84,13 +84,13 @@ class RadioGameplayPacketsTest {
         assertThrows(IllegalArgumentException.class, () -> new StationSave(POS, RADIO, null, "Name", "a".repeat(4097), false));
         var row = new RadioPanel.StationInfo(STATION, "Shared", "", true, false);
         assertThrows(IllegalArgumentException.class, () -> new RadioPanel(POS, RADIO, null, false, 100, true, false,
-                java.util.Collections.nCopies(257, row), null, List.of(), SpeakerChannel.MONO, 0));
+                java.util.Collections.nCopies(257, row), null, List.of(), SpeakerChannel.MONO, 0, false));
         assertThrows(IllegalArgumentException.class, () -> new RadioVoice(RADIO, STATION, Double.NaN, 0, 0, 100, -1, SpeakerChannel.MONO, 0));
         assertThrows(IllegalArgumentException.class, () -> new RadioVoice(RADIO, STATION, 0, 0, 0, 100, 16, SpeakerChannel.MONO, 0));
         assertThrows(NullPointerException.class, () -> new RadioChannelConfigure(POS, RADIO, null));
         assertThrows(NullPointerException.class, () -> new RadioVoice(RADIO, STATION, 0, 0, 0, 100, -1, null, 0));
         assertThrows(NullPointerException.class, () -> new RadioPanel(POS, RADIO, null, false, 100, true, false,
-                List.of(), null, List.of(), null, 0));
+                List.of(), null, List.of(), null, 0, false));
     }
 
     @Test
@@ -105,7 +105,7 @@ class RadioGameplayPacketsTest {
             assertThrows(IllegalArgumentException.class, () -> RadioVoice.CODEC.decode(buffer));
             buffer.clear();
             RadioPanel.CODEC.encode(buffer, new RadioPanel(POS, RADIO, null, false, 100, true, false,
-                    List.of(), null, List.of(), SpeakerChannel.MONO, 0));
+                    List.of(), null, List.of(), SpeakerChannel.MONO, 0, false));
             buffer.setByte(buffer.writerIndex() - 2, 3);
             assertThrows(IllegalArgumentException.class, () -> RadioPanel.CODEC.decode(buffer));
         } finally { buffer.release(); }

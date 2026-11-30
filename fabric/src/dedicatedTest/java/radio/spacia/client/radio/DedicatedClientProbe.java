@@ -122,7 +122,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
                 new ServerData("Dedicated test", address, ServerData.Type.OTHER), false, null);
     }
 
-    private void execute(Minecraft client) {
+    private void execute(Minecraft client) throws java.io.IOException {
         String action = command.get("action").getAsString();
         switch (action) {
             case "open" -> {
@@ -151,6 +151,14 @@ public final class DedicatedClientProbe implements ClientModInitializer {
                 var panel = ((RadioScreen)client.gui.screen()).data;
                 ClientPlayNetworking.send(new RadioTiltConfigure(panel.pos(), panel.radio(), command.get("tilt").getAsInt()));
             }
+            case "redstone" -> {
+                var panel = ((RadioScreen)client.gui.screen()).data;
+                ClientPlayNetworking.send(new radio.spacia.protocol.RadioRedstoneConfigure(panel.pos(), panel.radio(), command.get("enabled").getAsBoolean()));
+            }
+            case "personalVolume" -> {
+                radio.spacia.client.audio.ClientRadioSettings.setVolume(command.get("volume").getAsInt());
+                radio.spacia.client.audio.ClientRadioSettings.save();
+            }
             case "use" -> {
                 var coordinates = command.getAsJsonArray("pos");
                 var pos = new BlockPos(coordinates.get(0).getAsInt(), coordinates.get(1).getAsInt(), coordinates.get(2).getAsInt());
@@ -176,7 +184,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
 
     private boolean complete(Minecraft client) {
         return switch (command.get("action").getAsString()) {
-            case "open", "station", "configure", "channel", "tilt", "group", "link" -> client.gui.screen() instanceof RadioScreen && client.gui.screen() != previousScreen;
+            case "open", "station", "configure", "channel", "tilt", "redstone", "group", "link" -> client.gui.screen() instanceof RadioScreen && client.gui.screen() != previousScreen;
             case "disconnect" -> client.level == null;
             case "reconnect" -> client.level != null && client.player != null;
             default -> true;
@@ -195,6 +203,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
         status.addProperty("soundStarts", soundStarts);
         var channels = new JsonObject();
         var tilts = new JsonObject();
+        var playback = new JsonObject();
         var voicesField = RadioStreamClient.class.getDeclaredField("VOICES");
         voicesField.setAccessible(true);
         for (var entry : ((Map<?, ?>)voicesField.get(null)).entrySet()) {
@@ -203,9 +212,14 @@ public final class DedicatedClientProbe implements ClientModInitializer {
             var definition = (RadioVoice)definitionField.get(entry.getValue());
             channels.addProperty(entry.getKey().toString(), definition.channel().name());
             tilts.addProperty(entry.getKey().toString(), definition.tilt());
+            playback.addProperty(entry.getKey().toString(), RadioStreamClient.status(definition.radio(), definition.station(), true).name());
         }
         status.add("voiceChannels", channels);
         status.add("voiceTilts", tilts);
+        status.add("playbackStatuses", playback);
+        status.addProperty("radioRange", radio.spacia.client.audio.ClientRadioSettings.range());
+        status.addProperty("personalVolume", radio.spacia.client.audio.ClientRadioSettings.volume());
+        status.addProperty("maxRadioGain", sounds.stream().filter(client.getSoundManager()::isActive).mapToDouble(PcmSound::getVolume).max().orElse(0));
         var grilles = new JsonObject();
         if (client.level != null) for (var pos : ARENA_SPEAKERS) {
             if (client.level.getBlockEntity(pos) instanceof RadioBlockEntity radio && radio.hasGrille()) {
@@ -236,6 +250,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
             detail.addProperty("volume", panel.volume());
             detail.addProperty("channel", panel.channel().name());
             detail.addProperty("tilt", panel.tilt());
+            detail.addProperty("redstone", panel.redstone());
             var rows = new JsonArray();
             for (var station : panel.stations()) {
                 var row = new JsonObject();

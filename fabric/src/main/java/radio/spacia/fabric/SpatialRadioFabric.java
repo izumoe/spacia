@@ -52,6 +52,8 @@ public final class SpatialRadioFabric implements ModInitializer {
         PayloadTypeRegistry.clientboundPlay().register(RadioBootstrap.TYPE, RadioBootstrap.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioStop.TYPE, RadioStop.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioPanel.TYPE, RadioPanel.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(RadioAudioSettings.TYPE, RadioAudioSettings.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(StationStatus.TYPE, StationStatus.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioError.TYPE, RadioError.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioVoice.TYPE, RadioVoice.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RadioVoiceStop.TYPE, RadioVoiceStop.CODEC);
@@ -59,6 +61,7 @@ public final class SpatialRadioFabric implements ModInitializer {
         PayloadTypeRegistry.clientboundPlay().register(StationPlayback.TYPE, StationPlayback.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(StationSilence.TYPE, StationSilence.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RadioConfigure.TYPE, RadioConfigure.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(RadioRedstoneConfigure.TYPE, RadioRedstoneConfigure.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RadioChannelConfigure.TYPE, RadioChannelConfigure.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RadioTiltConfigure.TYPE, RadioTiltConfigure.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(StationSave.TYPE, StationSave.CODEC);
@@ -67,6 +70,8 @@ public final class SpatialRadioFabric implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(GroupSave.TYPE, GroupSave.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(GroupDelete.TYPE, GroupDelete.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(StationRetry.TYPE, StationRetry.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(RadioRedstoneConfigure.TYPE, (payload, context) ->
+                context.server().execute(() -> RadioGameplay.redstone(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(RadioConfigure.TYPE, (payload, context) ->
                 context.server().execute(() -> RadioGameplay.configure(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(RadioChannelConfigure.TYPE, (payload, context) ->
@@ -91,6 +96,8 @@ public final class SpatialRadioFabric implements ModInitializer {
             RadioGameplay.disconnect(server, handler.player.getUUID());
             RadioStreamServer.disconnect(server, handler.player.getUUID());
         });
+        ServerLifecycleEvents.SERVER_STARTED.register(RadioGameplay::start);
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RadioGameplay.joined(handler.player));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             RadioGameplay.stop(server); RadioStreamServer.stopAll(server);
         });

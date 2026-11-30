@@ -2,6 +2,7 @@ package radio.spacia.client.radio;
 
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -16,10 +17,14 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import radio.spacia.protocol.RadioConfigure;
 import radio.spacia.protocol.RadioChannelConfigure;
 import radio.spacia.protocol.RadioTiltConfigure;
+import radio.spacia.protocol.RadioRedstoneConfigure;
 import radio.spacia.protocol.RadioError;
 import radio.spacia.protocol.RadioPanel;
+import radio.spacia.protocol.PlaybackStatus;
 import radio.spacia.radio.SpeakerChannel;
 import radio.spacia.radio.WallSpeakerBlock;
+import radio.spacia.integration.client.RadioStreamClient;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 public final class RadioScreen extends Screen {
     private static Consumer<CustomPacketPayload> sender;
@@ -28,9 +33,14 @@ public final class RadioScreen extends Screen {
     private int page;
     private int volume;
     private boolean enabled;
+    private boolean shownPower;
+    private Button powerButton;
     private UUID station;
     private String error;
     private String selectedName, pageLabel;
+    private PlaybackStatus playbackStatus;
+    private String statusText, displayedName;
+    private int statusWidth;
     private List<RadioPanel.StationInfo> visible;
     private int left, top, panelWidth, rows, pages;
 
@@ -82,15 +92,23 @@ public final class RadioScreen extends Screen {
             if (row.id().equals(station)) selectedName = row.name();
         }
         selectedName = font.plainSubstrByWidth(selectedName, panelWidth);
+        playbackStatus = null;
         rows = Math.clamp(Math.max(mineCount, publicCount), 2, Math.clamp((height - 182) / 22, 2, 6));
         left = (width - panelWidth) / 2; top = (height - (176 + rows * 22)) / 2;
-        var power = addRenderableWidget(Button.builder(Component.translatable(enabled ? "spatial_radio.on" : "spatial_radio.off"), button -> {
+        shownPower = data.redstone() ? minecraft.level.getBlockState(data.pos()).getValueOrElse(BlockStateProperties.LIT, false) : enabled;
+        powerButton = addRenderableWidget(Button.builder(Component.translatable(shownPower ? "spatial_radio.on" : "spatial_radio.off"), button -> {
             enabled = !enabled;
             button.setMessage(Component.translatable(enabled ? "spatial_radio.on" : "spatial_radio.off"));
             apply();
-        }).bounds(left, top + 28, 76, 20).build());
-        power.active = data.editable() && station != null;
-        var slider = addRenderableWidget(new VolumeSlider(left + 82, top + 28, panelWidth - 82));
+        }).bounds(left, top + 28, 48, 20).build());
+        powerButton.active = data.editable() && station != null && !data.redstone();
+        var redstone = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.redstone",
+                Component.translatable(data.redstone() ? "spatial_radio.on" : "spatial_radio.off")), button -> {
+            error = null; button.active = false;
+            send(new RadioRedstoneConfigure(data.pos(), data.radio(), !data.redstone()));
+        }).bounds(left + 54, top + 28, 96, 20).build());
+        redstone.active = data.editable();
+        var slider = addRenderableWidget(new VolumeSlider(left + 156, top + 28, panelWidth - 156));
         slider.active = data.editable();
         var groupName = data.groups().stream().filter(group -> group.id().equals(data.group())).findFirst();
         boolean wall = minecraft.level.getBlockState(data.pos()).hasProperty(WallSpeakerBlock.TILT);
@@ -161,6 +179,7 @@ public final class RadioScreen extends Screen {
         edit.active = data.editable() && selected != null && selected.mine();
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
                 .bounds(left + (third + 5) * 2, bottom, panelWidth - (third + 5) * 2, 20).build());
+        updateStatus();
     }
 
     private void apply() {
@@ -172,8 +191,10 @@ public final class RadioScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         graphics.fill(left - 8, top, left + panelWidth + 8, top + 176 + rows * 22, 0xe8202228);
         graphics.centeredText(font, title, width / 2, top + 10, 0xffffffff);
-        graphics.centeredText(font, error == null ? selectedName : error,
-                width / 2, top + 55, error == null ? 0xffc3c6cc : 0xffff9990);
+        if (error == null) {
+            graphics.text(font, displayedName, left, top + 55, 0xffc3c6cc);
+            graphics.text(font, statusText, left + panelWidth - statusWidth, top + 55, 0xffc3c6cc);
+        } else graphics.centeredText(font, error, width / 2, top + 55, 0xffff9990);
         if (visible.isEmpty()) graphics.centeredText(font, Component.translatable("spatial_radio.no_stations"), width / 2, top + 131, 0xffa9adb5);
         if (pages > 1) graphics.centeredText(font, pageLabel, width / 2, top + 132 + rows * 22, 0xffc3c6cc);
         super.extractRenderState(graphics, mouseX, mouseY, delta);
@@ -185,7 +206,22 @@ public final class RadioScreen extends Screen {
     public void tick() {
         if (minecraft.player == null || minecraft.level == null || !minecraft.level.isLoaded(data.pos())
                 || !(minecraft.level.getBlockEntity(data.pos()) instanceof radio.spacia.radio.RadioBlockEntity)
-                || minecraft.player.position().distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(data.pos())) > 64) onClose();
+                || minecraft.player.position().distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(data.pos())) > 64) { onClose(); return; }
+        updateStatus();
+    }
+
+    private void updateStatus() {
+        boolean powered = minecraft.level != null && minecraft.level.getBlockState(data.pos()).getValueOrElse(BlockStateProperties.LIT, false);
+        if (data.redstone() && shownPower != powered) {
+            shownPower = powered;
+            powerButton.setMessage(Component.translatable(powered ? "spatial_radio.on" : "spatial_radio.off"));
+        }
+        var status = powered && station != null && volume == 0 ? PlaybackStatus.MUTED : RadioStreamClient.status(data.radio(), station, powered);
+        if (status == playbackStatus) return;
+        playbackStatus = status;
+        statusText = Component.translatable("spatial_radio.status." + status.name().toLowerCase(Locale.ROOT)).getString();
+        statusWidth = font.width(statusText);
+        displayedName = font.plainSubstrByWidth(selectedName, Math.max(0, panelWidth - statusWidth - 12));
     }
 
     private final class VolumeSlider extends AbstractSliderButton {

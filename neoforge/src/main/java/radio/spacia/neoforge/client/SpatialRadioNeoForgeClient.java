@@ -31,10 +31,13 @@ public final class SpatialRadioNeoForgeClient {
 
     @SubscribeEvent
     public static void registerPayloadHandlers(RegisterClientPayloadHandlersEvent event) {
+        radio.spacia.client.audio.ClientRadioSettings.initialize(net.minecraft.client.Minecraft.getInstance().gameDirectory.toPath().resolve("config/spatial_radio-client.json"));
         RadioScreen.initialize(ClientPacketDistributor::sendToServer);
         RadioStreamClient.initialize(ClientPacketDistributor::sendToServer);
         event.register(RadioBootstrap.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
         event.register(RadioStop.TYPE, (payload, context) -> RadioStreamClient.stopDebug());
+        event.register(RadioAudioSettings.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
+        event.register(StationStatus.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
         event.register(RadioPanel.TYPE, (payload, context) -> RadioScreen.accept(payload));
         event.register(RadioError.TYPE, (payload, context) -> RadioScreen.error(payload));
         event.register(RadioVoice.TYPE, (payload, context) -> RadioStreamClient.accept(payload));

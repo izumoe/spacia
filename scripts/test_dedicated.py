@@ -116,6 +116,11 @@ def main():
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     (directory / "eula.txt").write_text("eula=true\n")
+    config = directory / "config/spatial_radio-server.json"
+    config.parent.mkdir(exist_ok=True)
+    config.write_text(json.dumps({"maxActiveStations": 2, "maxStationsPerPlayer": 2,
+                                  "maxEmittersPerPlayer": 32, "maxTotalEmitters": 64,
+                                  "audibleRange": 24, "idleGraceSeconds": 0}, indent=2) + "\n")
     (directory / "server.properties").write_text("\n".join([
         "server-ip=127.0.0.1", f"server-port={port}", "online-mode=false", "enforce-secure-profile=false",
         "gamemode=creative", "spawn-protection=0", "view-distance=5", "simulation-distance=5",
@@ -160,6 +165,8 @@ def main():
         wait_for("two multiplayer clients", lambda: all(client.read().get("connected") for client in clients), processes, timeout=150)
         first, second = clients
         marker(f"two real Fabric clients connected to packaged {args.loader} server")
+        wait_for("configured radio range reaches both clients", lambda: all(client.read().get("radioRange") == 24 for client in clients), processes)
+        marker("server audio settings synchronize on join")
         if args.loader == "neoforge":
             assert (run / "server.log").read_text().count("Verified spawn preparation on server thread") >= 2
             marker("both players' spawn preparation ran on the server thread")
@@ -223,6 +230,33 @@ def main():
         wait_for("stereo pair restored", lambda: channels_match("RIGHT") and both_audio(2, baseline), processes)
         assert [client.read()["mediaConnections"] for client in clients] == connections, "Channel selection opened another station connection"
         marker("hi-fi/wall stereo pair shares one connection; changing a channel only restarts its own speaker")
+
+        wait_for("playing status reaches both clients", lambda: all(client.read().get("playbackStatuses") == {left: "PLAYING", right: "PLAYING"} for client in clients), processes)
+        starts = [client.read()["soundStarts"] for client in clients]
+        first.command("personalVolume", processes, volume=0)
+        wait_for("personal mute restores game music", lambda: first.read().get("maxRadioGain") == 0 and first.read().get("musicGain") == 1, processes)
+        assert first.read()["activeVoices"] == 2 and second.read()["maxRadioGain"] > 0, "Personal mute affected another listener or stopped playback"
+        assert all(value == "MUTED" for value in first.read()["playbackStatuses"].values())
+        first.command("personalVolume", processes, volume=100)
+        wait_for("personal volume returns without restarting speakers", lambda: first.read().get("maxRadioGain", 0) > 0 and first.read().get("musicGain", 1) < 1, processes)
+        assert [client.read()["soundStarts"] for client in clients] == starts, "Personal volume restarted a speaker"
+        assert [client.read()["mediaConnections"] for client in clients] == connections, "Personal volume opened another station connection"
+        marker("personal volume affects only one listener, restores music at mute and preserves native channels")
+
+        first.command("open", processes, pos=[2, 101, 0])
+        first.command("redstone", processes, enabled=True)
+        first.command("close", processes)
+        wait_for("unpowered redstone speaker stops locally", lambda: all(client.read().get("voiceChannels") == {right: "RIGHT"} for client in clients), processes)
+        console("setblock 3 101 0 minecraft:redstone_block")
+        baseline = [client.read().get("nonsilentReads", 0) for client in clients]
+        wait_for("redstone power restores speaker on both clients", lambda: channels_match("RIGHT") and both_audio(2, baseline), processes)
+        first.command("open", processes, pos=[2, 101, 0])
+        first.command("redstone", processes, enabled=False)
+        first.command("close", processes)
+        console("setblock 3 101 0 minecraft:air")
+        wait_for("manual power resumes after disabling redstone", lambda: channels_match("RIGHT") and both_audio(2, baseline), processes)
+        assert [client.read()["mediaConnections"] for client in clients] == connections, "Local redstone power restarted the shared station"
+        marker("redstone controls one linked speaker and disabling it restores manual power")
 
         first.command("open", processes, pos=[2, 101, 2])
         first.command("tilt", processes, tilt=2)

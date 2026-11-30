@@ -24,6 +24,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import radio.spacia.integration.RadioStreamServer;
+import radio.spacia.config.ServerRadioConfig;
+import radio.spacia.protocol.RadioAudioSettings;
+import radio.spacia.protocol.RadioRedstoneConfigure;
+import radio.spacia.protocol.PlaybackStatus;
+import radio.spacia.protocol.StationStatus;
 import radio.spacia.protocol.RadioConfigure;
 import radio.spacia.protocol.RadioChannelConfigure;
 import radio.spacia.protocol.RadioTiltConfigure;
@@ -57,11 +62,12 @@ public final class RadioGameplay {
                 var thread = new Thread(task, "Spatial Radio stations"); thread.setDaemon(true); return thread;
             });
     private final AtomicBoolean queued = new AtomicBoolean();
-    private final IngestService ingest = new IngestService(4);
+    private final ServerRadioConfig settings;
     private final Map<RadioListeners.Key, Target> voices = new HashMap<>();
     private final Map<SubscriptionKey, StationConnection> connections = new HashMap<>();
     private final Map<UUID, Stream> streams = new HashMap<>();
     private final Map<UUID, Failure> failures = new HashMap<>();
+    private final Map<SubscriptionKey, ReportedStatus> statuses = new HashMap<>();
     private final Map<SubscriptionKey, Demand> retries = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<SubscriptionKey, Long> retryAt = new HashMap<>();
     private volatile Plan plan = Plan.EMPTY;
@@ -70,9 +76,17 @@ public final class RadioGameplay {
     private RadioGameplay(MinecraftServer server) {
         this.server = server;
         transport = RadioStreamServer.get(server);
+        settings = transport.settings();
     }
 
     public static void initialize(BiConsumer<ServerPlayer, CustomPacketPayload> send) { sender = send; }
+
+    public static void start(MinecraftServer server) { get(server); }
+
+    public static void joined(ServerPlayer player) {
+        var settings = get(player.level().getServer()).settings;
+        sender.accept(player, new RadioAudioSettings(settings.audibleRange(), Math.min(settings.maxActiveStations(), settings.maxStationsPerPlayer())));
+    }
 
     private static RadioGameplay get(MinecraftServer server) {
         return SERVERS.computeIfAbsent(server, RadioGameplay::new);
@@ -135,6 +149,13 @@ public final class RadioGameplay {
         var radio = editable(player, request.pos(), request.radio());
         if (radio == null || !radio.getBlockState().hasProperty(WallSpeakerBlock.TILT)) return;
         player.level().setBlock(request.pos(), radio.getBlockState().setValue(WallSpeakerBlock.TILT, request.tilt() + 2), 3);
+        panel(player, radio, false);
+    }
+
+    public static void redstone(ServerPlayer player, RadioRedstoneConfigure request) {
+        var radio = editable(player, request.pos(), request.radio());
+        if (radio == null) return;
+        radio.redstone(player.getUUID(), request.redstone());
         panel(player, radio, false);
     }
 
@@ -221,7 +242,7 @@ public final class RadioGameplay {
         }).toList();
         sender.accept(player, new RadioPanel(radio.getBlockPos(), radio.id(), radio.station(), radio.enabled(), radio.volume(),
                 radio.canEdit(player.getUUID()), open, stations, radio.group(), SpeakerGroups.get(player.level().getServer())
-                .ownedBy(player.getUUID()).stream().map(group -> new RadioPanel.GroupInfo(group.id(), group.name())).toList(), radio.channel(), tilt(radio)));
+                .ownedBy(player.getUUID()).stream().map(group -> new RadioPanel.GroupInfo(group.id(), group.name())).toList(), radio.channel(), tilt(radio), radio.redstone()));
     }
 
     private static void message(ServerPlayer player, UUID radio, String key) {
@@ -269,7 +290,7 @@ public final class RadioGameplay {
         var emitters = new ArrayList<RadioListeners.Emitter>();
         radios.values().removeIf(RadioBlockEntity::isRemoved);
         for (var radio : radios.values()) {
-            if (!available(radio) || !radio.enabled() || radio.volume() == 0 || radio.station() == null) continue;
+            if (!available(radio) || !radio.updatePower() || radio.volume() == 0 || radio.station() == null) continue;
             var pos = radio.getBlockPos();
             var kind = ((RadioBlock)radio.getBlockState().getBlock()).kind();
             emitters.add(new RadioListeners.Emitter(radio.id(), radio.station(), radio.getLevel().dimension().identifier(),
@@ -277,7 +298,7 @@ public final class RadioGameplay {
         }
         var listeners = server.getPlayerList().getPlayers().stream().map(player -> new RadioListeners.Listener(player.getUUID(),
                 player.level().dimension().identifier(), player.getX(), player.getY(), player.getZ())).toList();
-        var selected = RadioListeners.select(listeners, emitters, plan.voices().keySet());
+        var selected = RadioListeners.select(listeners, emitters, plan.voices().keySet(), settings);
         var targets = new LinkedHashMap<RadioListeners.Key, Target>();
         selected.forEach((key, emitter) -> {
             var station = catalog.find(emitter.station()).orElseThrow();
@@ -336,7 +357,8 @@ public final class RadioGameplay {
                 if (closed) {
                     voices.forEach(this::stopVoice); voices.clear();
                     connections.forEach(this::stopConnection); connections.clear();
-                    ingest.close(); streams.clear(); failures.clear(); worker.shutdown();
+                    streams.values().forEach(stream -> stream.playback.close());
+                    streams.clear(); failures.clear(); statuses.clear(); worker.shutdown();
                     return;
                 }
                 reconcile(observed);
@@ -363,7 +385,7 @@ public final class RadioGameplay {
         for (var iterator = streams.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next(); var stream = entry.getValue(); var station = needed.get(entry.getKey());
             if (station != null) stream.lastUsed = now;
-            if (station != null && !stream.url.equals(station.url()) || station == null && now - stream.lastUsed >= TimeUnit.SECONDS.toNanos(10)) {
+            if (station != null && !stream.url.equals(station.url()) || station == null && now - stream.lastUsed >= TimeUnit.SECONDS.toNanos(settings.idleGraceSeconds())) {
                 stream.playback.close(); iterator.remove();
             } else if (stream.playback.completion().isDone()) {
                 stream.playback.close(); iterator.remove();
@@ -373,7 +395,7 @@ public final class RadioGameplay {
         for (var station : needed.values()) {
             var failure = failures.get(station.id());
             if (streams.containsKey(station.id()) || failure != null && (failure.attempts >= 5 || now < failure.retryAt)) continue;
-            if (streams.size() == 4) {
+            if (streams.size() == settings.maxActiveStations()) {
                 var idle = streams.entrySet().stream().filter(entry -> !needed.containsKey(entry.getKey()))
                         .min(java.util.Comparator.comparingLong(entry -> entry.getValue().lastUsed)).orElse(null);
                 if (idle != null) { idle.getValue().playback.close(); streams.remove(idle.getKey()); }
@@ -437,12 +459,29 @@ public final class RadioGameplay {
                 });
             }
         }
+        statuses.keySet().removeIf(key -> !wanted.stations().containsKey(key));
+        wanted.stations().forEach((key, demand) -> {
+            var failure = failures.get(key.station());
+            var stream = streams.get(key.station());
+            PlaybackStatus status = stream != null ? (stream.receivedAudio ? PlaybackStatus.BUFFERING : PlaybackStatus.CONNECTING)
+                    : failure == null ? PlaybackStatus.CONNECTING
+                    : failure.attempts >= 5 ? PlaybackStatus.UNAVAILABLE : PlaybackStatus.RECONNECTING;
+            var previous = statuses.get(key);
+            if (previous == null || previous.player() != demand.player() || previous.status() != status) {
+                statuses.put(key, new ReportedStatus(demand.player(), status));
+                server.execute(() -> {
+                    if (!closed && sameDemand(demand, plan.stations().get(key)) && server.getPlayerList().getPlayer(key.player()) == demand.player()) {
+                        sender.accept(demand.player(), new StationStatus(key.station(), status));
+                    }
+                });
+            }
+        });
     }
 
     private Stream start(Station station, long now) {
         var stream = new Stream(station.url(), now);
         long[] started = {0};
-        stream.playback = ingest.start(URI.create(station.url()), frame -> {
+        stream.playback = transport.startStream(URI.create(station.url()), frame -> {
             if (started[0] == 0) started[0] = System.nanoTime();
             long due = started[0] + frame.sampleTime() * 1_000_000_000L / 48000;
             long delay = due - System.nanoTime();
@@ -508,6 +547,7 @@ public final class RadioGameplay {
         }
     }
     private record Failure(String url, int attempts, long retryAt) {}
+    private record ReportedStatus(ServerPlayer player, PlaybackStatus status) {}
     private static final class Stream {
         final String url;
         long lastUsed;

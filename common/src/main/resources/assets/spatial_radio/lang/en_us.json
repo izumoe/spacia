@@ -42,5 +42,15 @@
   "spatial_radio.error.group_unavailable": "Group unavailable.",
   "spatial_radio.error.not_your_group": "You can only edit your groups.",
   "spatial_radio.error.group_limit": "Your group list is full.",
-  "spatial_radio.error.invalid_group": "Choose a different group name."
+  "spatial_radio.error.invalid_group": "Choose a different group name.",
+  "spatial_radio.radio_volume": "Radio",
+  "spatial_radio.redstone": "Redstone: %s",
+  "spatial_radio.status.off": "Off",
+  "spatial_radio.status.connecting": "Connecting",
+  "spatial_radio.status.buffering": "Buffering",
+  "spatial_radio.status.playing": "Playing",
+  "spatial_radio.status.reconnecting": "Reconnecting",
+  "spatial_radio.status.unavailable": "Unavailable",
+  "spatial_radio.status.muted": "Muted",
+  "spatial_radio.status.idle": "Idle"
 }

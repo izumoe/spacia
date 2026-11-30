@@ -19,8 +19,12 @@ for loader in ("fabric", "neoforge"):
         for required in ("radio/spacia/radio/RadioContent.class", "radio/spacia/station/StationCatalog.class", "radio/spacia/client/audio/PcmTimeline.class",
                          "radio/spacia/server/ingest/AudioTranscoder.class", "radio/spacia/protocol/StationRetry.class",
                          "radio/spacia/radio/SpeakerChannel.class", "radio/spacia/radio/WallSpeakerBlock.class", "radio/spacia/protocol/RadioChannelConfigure.class",
-                         "radio/spacia/radio/SpeakerGrilleItem.class", "radio/spacia/protocol/RadioTiltConfigure.class"):
+                         "radio/spacia/radio/SpeakerGrilleItem.class", "radio/spacia/protocol/RadioTiltConfigure.class",
+                         "radio/spacia/config/ServerRadioConfig.class", "radio/spacia/client/audio/ClientRadioSettings.class",
+                         "radio/spacia/client/mixin/RadioSoundOptionsMixin.class", "radio/spacia/protocol/RadioRedstoneConfigure.class",
+                         "radio/spacia/protocol/RadioAudioSettings.class", "radio/spacia/protocol/StationStatus.class"):
             assert required in jar.namelist(), f"Missing gameplay code {required}"
+        assert "RadioSoundOptionsMixin" in json.loads(jar.read("spatial_radio.client.mixins.json"))["client"]
         assert not any(name.startswith("radio/spacia/") and any(test in name for test in ("GameTest", "SpeakerPressureCheck", "DedicatedClientProbe", "dedicatedtest/")) for name in jar.namelist())
         for block in ("radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker", "wall_speaker", "hifi_speaker", "speaker_stand", "speaker_grille"):
             assert f"assets/spatial_radio/items/{block}.json" in jar.namelist()

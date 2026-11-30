@@ -1,5 +1,15 @@
 # Development changelog
 
+## Radio controls and server settings
+
+- Add a personal Radio slider to Minecraft's sound settings, saved locally and applied to existing sources. Muting radio restores background music without stopping shared playback.
+- Show short playback status in the speaker screen, including buffering, recovery and mute.
+- Add opt-in redstone power per speaker while preserving manual and linked power settings. Defer redstone checks until chunks finish loading to keep world reloads safe.
+- Load `config/spatial_radio-server.json` at server startup on both loaders. Configure active stations, stations and emitters per player, total emitters, audible range and idle grace; synchronize range and station limits to clients.
+- Share ingest admission between placed speakers and operator playback so both respect the server's station budget. Invalid configuration fields use defaults without rewriting the file.
+- Cover persistence and selection limits with unit tests; exercise sound controls, actual levers, world reloads, startup settings and playback recovery in eleven native game checks.
+- Verify configured range, personal mute, local redstone power and shared-station recovery with two clients on packaged Fabric and NeoForge servers, using live MP3 and redirected AAC streams.
+
 ## Hi-fi cabinets, grilles and wall aiming
 
 - Add a black hi-fi tower with recessed drivers, a separate tweeter and floor spikes, craftable by upgrading a floorstanding speaker.

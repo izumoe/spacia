@@ -24,6 +24,10 @@ import radio.spacia.media.OpusFrame;
 import radio.spacia.protocol.RadioBootstrap;
 import radio.spacia.protocol.RadioGain;
 import radio.spacia.protocol.RadioVoice;
+import radio.spacia.protocol.RadioAudioSettings;
+import radio.spacia.protocol.PlaybackStatus;
+import radio.spacia.protocol.StationStatus;
+import radio.spacia.client.audio.ClientRadioSettings;
 import radio.spacia.radio.SpeakerChannel;
 import radio.spacia.protocol.StationPlayback;
 import radio.spacia.protocol.StationRetry;
@@ -33,17 +37,43 @@ import radio.spacia.transport.MoqAudioClient;
 public final class RadioStreamClient {
     private static final UUID DEBUG = new UUID(0, 0);
     private static final int PREBUFFER = 24000;
-    private static final ThreadPoolExecutor WORKER = new ThreadPoolExecutor(5, 5, 0, TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(8), task -> {
+    private static final ThreadPoolExecutor WORKER = new ThreadPoolExecutor(17, 17, 0, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(32), task -> {
                 Thread thread = new Thread(task, "Spatial Radio playback"); thread.setDaemon(true); return thread;
             });
     private static final Map<UUID, Session> STATIONS = new ConcurrentHashMap<>();
     private static final Map<UUID, Voice> VOICES = new HashMap<>();
     private static final Set<UUID> GAME_STATIONS = new HashSet<>();
+    private static final Map<UUID, PlaybackStatus> STATUSES = new HashMap<>();
+    private static int maxStations = 4;
     private static UUID debugStation;
     private static Consumer<CustomPacketPayload> sender;
 
     public static void initialize(Consumer<CustomPacketPayload> send) { sender = send; }
+
+    public static void accept(RadioAudioSettings settings) {
+        ClientRadioSettings.setRange(settings.range());
+        maxStations = settings.maxStations();
+    }
+
+    public static void accept(StationStatus status) {
+        if (Minecraft.getInstance().level != null && hasVoices(status.station())) STATUSES.put(status.station(), status.status());
+    }
+
+    public static PlaybackStatus status(UUID radio, UUID station, boolean powered) {
+        if (!powered || station == null) return PlaybackStatus.OFF;
+        if (ClientRadioSettings.volume() == 0) return PlaybackStatus.MUTED;
+        var voice = VOICES.get(radio);
+        if (voice == null) return PlaybackStatus.IDLE;
+        var upstream = STATUSES.get(station);
+        if (upstream == PlaybackStatus.UNAVAILABLE || upstream == PlaybackStatus.RECONNECTING) return upstream;
+        var session = STATIONS.get(station);
+        if (session != null && !session.cancelled && session.level == Minecraft.getInstance().level) {
+            if (voice != null && voice.sound != null && !voice.sound.isStopped()) return PlaybackStatus.PLAYING;
+            return session.status;
+        }
+        return upstream == null ? PlaybackStatus.IDLE : upstream;
+    }
 
     public static void accept(RadioBootstrap bootstrap) {
         if (!bootstrap.station().equals(debugStation)) stopDebug();
@@ -54,7 +84,7 @@ public final class RadioStreamClient {
 
     public static void accept(StationPlayback playback) {
         UUID station = playback.bootstrap().station();
-        if (!GAME_STATIONS.contains(station) && GAME_STATIONS.size() >= 4) return;
+        if (!GAME_STATIONS.contains(station) && GAME_STATIONS.size() >= maxStations) return;
         if (startStation(playback.bootstrap()) != null) GAME_STATIONS.add(station);
     }
 
@@ -69,7 +99,7 @@ public final class RadioStreamClient {
         STATIONS.remove(bootstrap.station());
         if (previous != null) previous.cancel();
         stopSounds(bootstrap.station());
-        if (STATIONS.size() >= 5) return null;
+        if (STATIONS.size() >= 17) return null;
         String host = bootstrap.host();
         if (host.isEmpty()) {
             var remote = minecraft.getConnection().getConnection().getRemoteAddress();
@@ -111,6 +141,7 @@ public final class RadioStreamClient {
             var entry = iterator.next(); var voice = entry.getValue();
             if (voice.level != minecraft.level || voice.player != minecraft.player) {
                 voice.stop(); iterator.remove();
+                if (!hasVoices(voice.definition.station())) STATUSES.remove(voice.definition.station());
                 if (entry.getKey().equals(DEBUG)) debugStation = null;
             }
         }
@@ -160,6 +191,7 @@ public final class RadioStreamClient {
         VOICES.values().forEach(Voice::stop); VOICES.clear();
         STATIONS.values().forEach(Session::cancel); STATIONS.clear();
         GAME_STATIONS.clear(); debugStation = null;
+        STATUSES.clear(); maxStations = 4; ClientRadioSettings.resetRange();
     }
 
     public static void stopDebug() {
@@ -171,6 +203,7 @@ public final class RadioStreamClient {
     public static void stop(UUID radio) {
         Voice voice = VOICES.remove(radio);
         if (voice != null) voice.stop();
+        if (voice != null && !hasVoices(voice.definition.station())) STATUSES.remove(voice.definition.station());
     }
 
     /** Emitter definitions remain until their individual stop packets, including during renewal. */
@@ -178,6 +211,7 @@ public final class RadioStreamClient {
         Session session = STATIONS.remove(station);
         if (session != null) session.cancel();
         stopSounds(station); GAME_STATIONS.remove(station);
+        STATUSES.remove(station);
         if (station.equals(debugStation)) debugStation = null;
     }
 
@@ -225,6 +259,7 @@ public final class RadioStreamClient {
         private final ArrayBlockingQueue<Attempt> renewals = new ArrayBlockingQueue<>(1);
         private volatile long revision;
         private boolean failureReported;
+        private PlaybackStatus status = PlaybackStatus.CONNECTING;
         private final PcmTimeline timeline = new PcmTimeline(72000);
         private final ArrayBlockingQueue<OpusFrame> incoming = new ArrayBlockingQueue<>(75);
         private volatile boolean cancelled;
@@ -239,6 +274,7 @@ public final class RadioStreamClient {
 
         private synchronized void renew(RadioBootstrap fresh) {
             retry.connecting();
+            status = failureReported ? PlaybackStatus.RECONNECTING : PlaybackStatus.CONNECTING;
             long version = ++revision;
             renewals.clear();
             renewals.offer(new Attempt(fresh, version));
@@ -259,6 +295,9 @@ public final class RadioStreamClient {
                          var client = MoqAudioClient.connect(new InetSocketAddress(attempt.bootstrap().host().isEmpty() ? host : attempt.bootstrap().host(), attempt.bootstrap().port()),
                                  attempt.bootstrap().fingerprint(), attempt.bootstrap().token(), bootstrap.station(),
                                  frame -> receive(frame, attempt.revision()))) {
+                        Minecraft.getInstance().execute(() -> {
+                            if (current(attempt.revision())) status = PlaybackStatus.BUFFERING;
+                        });
                         while (!cancelled && revision == attempt.revision() && client.isConnected()) {
                             OpusFrame frame = incoming.poll(250, TimeUnit.MILLISECONDS);
                             if (frame != null && revision == attempt.revision() && decoder.accept(frame) && !receivedAudio) {
@@ -297,6 +336,7 @@ public final class RadioStreamClient {
         private void failed(long version) {
             if (!current(version)) return;
             retry.failed(System.nanoTime());
+            status = PlaybackStatus.RECONNECTING;
             stopSounds(bootstrap.station());
             if (!failureReported && Minecraft.getInstance().player != null) {
                 failureReported = true;

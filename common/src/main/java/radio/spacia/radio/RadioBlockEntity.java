@@ -24,6 +24,7 @@ public final class RadioBlockEntity extends BlockEntity {
     private UUID station;
     private UUID group;
     private boolean enabled;
+    private boolean redstone;
     private int volume = 100;
     private SpeakerChannel channel = SpeakerChannel.MONO;
     private ItemStack grille = ItemStack.EMPTY;
@@ -36,6 +37,10 @@ public final class RadioBlockEntity extends BlockEntity {
     public UUID station() { return station; }
     public UUID group() { return group; }
     public boolean enabled() { return enabled; }
+    public boolean redstone() { return redstone; }
+    public boolean powered() {
+        return station != null && (redstone ? level != null && level.hasNeighborSignal(worldPosition) : enabled);
+    }
     public int volume() { return volume; }
     public SpeakerChannel channel() { return channel; }
     public boolean hasGrille() { return !grille.isEmpty(); }
@@ -64,6 +69,12 @@ public final class RadioBlockEntity extends BlockEntity {
         if (station == null && !enabled) return;
         station = null;
         enabled = false;
+        changed();
+    }
+
+    public void redstone(UUID player, boolean redstone) {
+        if (!canEdit(player)) throw new SecurityException("Radio belongs to another player");
+        this.redstone = redstone;
         changed();
     }
 
@@ -102,9 +113,18 @@ public final class RadioBlockEntity extends BlockEntity {
 
     private void changed() {
         setChanged();
-        if (level instanceof ServerLevel && getBlockState().getValue(BlockStateProperties.LIT) != enabled) {
-            level.setBlock(worldPosition, getBlockState().setValue(BlockStateProperties.LIT, enabled), 3);
+        updatePower();
+    }
+
+    boolean updatePower() {
+        boolean powered = powered();
+        if (level instanceof ServerLevel) {
+            var state = getBlockState();
+            if (state.getValue(BlockStateProperties.LIT) != powered) {
+                level.setBlock(worldPosition, state.setValue(BlockStateProperties.LIT, powered), 3);
+            }
         }
+        return powered;
     }
 
     @Override
@@ -122,6 +142,7 @@ public final class RadioBlockEntity extends BlockEntity {
         try { channel = SpeakerChannel.fromId(input.getIntOr("channel", 0)); }
         catch (IllegalArgumentException invalidChannel) { channel = SpeakerChannel.MONO; }
         enabled = owner != null && station != null && input.getBooleanOr("enabled", false);
+        redstone = input.getBooleanOr("redstone", false);
         grille = input.read("grille", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY);
         if (!grille.isEmpty()) grille = grille.is(RadioContent.GRILLE_ITEM) ? grille.copyWithCount(1) : ItemStack.EMPTY;
         if (registered) { updateCoveredState(); RadioGameplay.add(this); }
@@ -140,6 +161,7 @@ public final class RadioBlockEntity extends BlockEntity {
         output.storeNullable("station", UUIDUtil.CODEC, station);
         output.storeNullable("group", UUIDUtil.CODEC, group);
         output.putBoolean("enabled", enabled);
+        output.putBoolean("redstone", redstone);
         output.putInt("volume", volume);
         output.putInt("channel", channel.id());
         output.store("grille", ItemStack.OPTIONAL_CODEC, grille);
@@ -160,6 +182,7 @@ public final class RadioBlockEntity extends BlockEntity {
     @Override
     public void setLevel(Level level) {
         super.setLevel(level);
+        // Redstone reads wait for the server tick; this chunk may still be loading.
         if (level instanceof ServerLevel) { updateCoveredState(); RadioGameplay.add(this); }
     }
 

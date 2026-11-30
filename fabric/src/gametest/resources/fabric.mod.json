@@ -5,6 +5,9 @@
   "environment": "client",
   "entrypoints": {
     "fabric-client-gametest": [
+      "radio.spacia.client.audio.RadioAudioSettingsGameTest",
+      "radio.spacia.radio.ServerRadioSettingsGameTest",
+      "radio.spacia.radio.RadioRedstoneGameTest",
       "radio.spacia.client.radio.RadioPlaybackLifecycleGameTest",
       "radio.spacia.client.audio.SpeakerAudioGameTest",
       "radio.spacia.radio.RadioBlockGameTest",

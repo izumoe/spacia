@@ -28,7 +28,7 @@ class MoqAudioServer(
     private val pin: ByteArray
 
     init {
-        require(maxClients in 1..128) { "Invalid client limit" }
+        require(maxClients in 1..4224) { "Invalid client limit" }
         try {
             server.setBind("${bind.address.hostAddress}:${bind.port}")
             server.setTlsGenerate(listOf("localhost", bind.address.hostAddress))

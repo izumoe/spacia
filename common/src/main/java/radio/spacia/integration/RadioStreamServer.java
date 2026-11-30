@@ -11,6 +11,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -20,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import radio.spacia.media.OpusFrame;
 import radio.spacia.protocol.RadioBootstrap;
 import radio.spacia.protocol.RadioStop;
+import radio.spacia.config.ServerRadioConfig;
 import radio.spacia.server.ingest.IngestService;
 import radio.spacia.server.ingest.SecureHttpStream;
 import radio.spacia.transport.CapabilityRegistry;
@@ -36,7 +38,7 @@ public final class RadioStreamServer implements AutoCloseable {
         Thread thread = new Thread(task, "Spatial Radio deadlines"); thread.setDaemon(true); return thread;
     });
     static { DEADLINES.setRemoveOnCancelPolicy(true); }
-    private final CapabilityRegistry capabilities = new CapabilityRegistry(256);
+    private final CapabilityRegistry capabilities;
     private final Map<UUID, RadioSubscription> radioSubscriptions = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> stations = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> requests = new ConcurrentHashMap<>();
@@ -44,12 +46,16 @@ public final class RadioStreamServer implements AutoCloseable {
     private final Map<UUID, DebugPlayback> debugPlaybacks = new ConcurrentHashMap<>();
     private final Map<UUID, Long> retryAt = new ConcurrentHashMap<>();
     private final Map<UUID, ScheduledFuture<?>> expirations = new ConcurrentHashMap<>();
-    private final IngestService ingest = new IngestService(4);
+    private final IngestService ingest;
+    private final ServerRadioConfig settings;
     private final InetSocketAddress bindAddress;
     private volatile MoqAudioServer relay;
     private volatile boolean closed;
 
     private RadioStreamServer(MinecraftServer server) {
+        settings = ServerRadioConfig.load(server.getServerDirectory().resolve("config/spatial_radio-server.json"));
+        ingest = new IngestService(settings.maxActiveStations());
+        capabilities = new CapabilityRegistry(settings.maxTotalEmitters() + 128);
         boolean dedicated = server.isDedicatedServer();
         String bind = dedicated ? "0.0.0.0" : "127.0.0.1";
         bindAddress = new InetSocketAddress(bind, Integer.getInteger("spatialradio.port", dedicated ? server.getPort() : 0));
@@ -58,6 +64,10 @@ public final class RadioStreamServer implements AutoCloseable {
     public static RadioStreamServer get(MinecraftServer server) {
         return SERVERS.computeIfAbsent(server, RadioStreamServer::new);
     }
+
+    public ServerRadioConfig settings() { return settings; }
+
+    public IngestService.Playback startStream(URI uri, Consumer<OpusFrame> output) { return ingest.start(uri, output); }
 
     /** Called on a control worker; the lease belongs to one radio/listener pair. */
     public synchronized RadioBootstrap subscribe(UUID lease, UUID station, double x, double y, double z, BooleanSupplier authorized) {
@@ -88,7 +98,7 @@ public final class RadioStreamServer implements AutoCloseable {
     private synchronized MoqAudioServer endpoint() {
         if (closed) throw new IllegalStateException("Radio endpoint is closed");
         if (relay == null) {
-            var candidate = new MoqAudioServer(bindAddress, capabilities, this::authorized, 128);
+            var candidate = new MoqAudioServer(bindAddress, capabilities, this::authorized, settings.maxTotalEmitters() + 128);
             if (closed) { candidate.close(); throw new IllegalStateException("Radio endpoint is closed"); }
             relay = candidate;
         }
@@ -149,7 +159,7 @@ public final class RadioStreamServer implements AutoCloseable {
                     relay.fingerprint(), token, station, x, y, z);
             debugPlaybacks.put(playerId, new DebugPlayback(bootstrap, level));
             long[] started = {0};
-            var stream = ingest.start(uri, frame -> {
+            var stream = startStream(uri, frame -> {
                 if (started[0] == 0) started[0] = System.nanoTime();
                 long due = started[0] + frame.sampleTime() * 1_000_000_000L / 48_000;
                 long delay = due - System.nanoTime();

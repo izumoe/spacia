@@ -16,12 +16,15 @@ import radio.spacia.radio.RadioContent;
 public final class SpatialRadioFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        radio.spacia.client.audio.ClientRadioSettings.initialize(net.minecraft.client.Minecraft.getInstance().gameDirectory.toPath().resolve("config/spatial_radio-client.json"));
         BlockColorRegistry.register(SpeakerGrilleColors.SOURCES, RadioContent.RADIO, RadioContent.MULTIROOM,
                 RadioContent.BOOKSHELF, RadioContent.FLOORSTANDING, RadioContent.WALL, RadioContent.HIFI);
         RadioScreen.initialize(ClientPlayNetworking::send);
         RadioStreamClient.initialize(ClientPlayNetworking::send);
         ClientPlayNetworking.registerGlobalReceiver(RadioBootstrap.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));
         ClientPlayNetworking.registerGlobalReceiver(RadioStop.TYPE, (payload, context) -> context.client().execute(RadioStreamClient::stopDebug));
+        ClientPlayNetworking.registerGlobalReceiver(RadioAudioSettings.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(StationStatus.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));
         ClientPlayNetworking.registerGlobalReceiver(RadioPanel.TYPE, (payload, context) -> context.client().execute(() -> RadioScreen.accept(payload)));
         ClientPlayNetworking.registerGlobalReceiver(RadioError.TYPE, (payload, context) -> context.client().execute(() -> RadioScreen.error(payload)));
         ClientPlayNetworking.registerGlobalReceiver(RadioVoice.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));

@@ -20,6 +20,8 @@ import radio.spacia.integration.client.RadioStreamClient;
 import radio.spacia.protocol.RadioBootstrap;
 import radio.spacia.protocol.RadioVoice;
 import radio.spacia.protocol.StationPlayback;
+import radio.spacia.protocol.PlaybackStatus;
+import radio.spacia.protocol.StationStatus;
 import radio.spacia.radio.SpeakerChannel;
 import radio.spacia.transport.CapabilityRegistry;
 import radio.spacia.transport.MoqAudioServer;
@@ -79,6 +81,7 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
                 RadioStreamClient.accept(new RadioVoice(radio, station, 0.5, 102.5, 0.5, 100, 0, SpeakerChannel.LEFT, 0));
             });
             context.waitFor(client -> activeSound() != null, 200);
+            context.runOnClient(client -> check(RadioStreamClient.status(radio, station, true) == PlaybackStatus.PLAYING, "Playing audio did not report Playing"));
             var original = context.computeOnClient(client -> activeSound());
             Object session = context.computeOnClient(client -> session(station));
             PcmTimeline timeline = (PcmTimeline)field(session, "timeline");
@@ -98,9 +101,14 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
             });
             var first = context.computeOnClient(client -> activeSound());
             endpoint.revoke(lease);
-            context.waitFor(client -> first.isStopped() && SpatialAudio.musicGain() == 1, 200);
+            context.waitFor(client -> first.isStopped() && SpatialAudio.musicGain() == 1
+                    && RadioStreamClient.status(radio, station, true) == PlaybackStatus.RECONNECTING, 200);
             context.runOnClient(client -> {
                 check(session(station) == session && !timeline.isClosed(), "A dropped media connection discarded the station");
+                RadioStreamClient.accept(new StationStatus(station, PlaybackStatus.UNAVAILABLE));
+                check(RadioStreamClient.status(radio, station, true) == PlaybackStatus.UNAVAILABLE, "Upstream failure did not reach playback status");
+                check(RadioStreamClient.status(radio, station, false) == PlaybackStatus.OFF, "An off speaker displayed an upstream failure");
+                RadioStreamClient.accept(new StationStatus(station, PlaybackStatus.BUFFERING));
                 RadioStreamClient.accept(new StationPlayback(bootstrap(endpoint, capabilities, lease, station)));
             });
             context.waitFor(client -> activeSound() != null && activeSound() != first, 200);

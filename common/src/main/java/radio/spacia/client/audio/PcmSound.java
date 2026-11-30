@@ -40,7 +40,7 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
         this.y = position.y;
         this.z = position.z;
         this.attenuation = Attenuation.NONE;
-        this.sound = new Sound(ID, ConstantFloat.of(1), ConstantFloat.of(1), 1, Sound.Type.FILE, true, false, 48);
+        this.sound = new Sound(ID, ConstantFloat.of(1), ConstantFloat.of(1), 1, Sound.Type.FILE, true, false, ClientRadioSettings.range());
         this.soundEvent = new WeighedSoundEvents(ID, null);
         this.soundEvent.addSound(this.sound);
         stream.thenAccept(audio -> {
@@ -72,7 +72,8 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
         }
         Vec3 listener = minecraft.gameRenderer.mainCamera().position();
         double dx = listener.x - position.x, dy = listener.y - position.y, dz = listener.z - position.z;
-        volume = DistanceAttenuation.gain(Math.sqrt(dx * dx + dy * dy + dz * dz), 48) * BASE_VOLUME * radioVolume
+        volume = DistanceAttenuation.gain(Math.sqrt(dx * dx + dy * dy + dz * dz), ClientRadioSettings.range())
+                * BASE_VOLUME * radioVolume * (ClientRadioSettings.volume() / 100f)
                 * SpeakerDirectivity.gain(direction, tilt, dx, dy, dz);
         if (--occlusionTicks <= 0) {
             occlusionTicks = 5;

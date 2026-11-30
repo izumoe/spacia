@@ -33,6 +33,8 @@ public final class SpatialRadioNeoForge {
         NeoForge.EVENT_BUS.addListener(SpatialRadioNeoForge::disconnect);
         NeoForge.EVENT_BUS.addListener(SpatialRadioNeoForge::serverStopped);
         NeoForge.EVENT_BUS.addListener(SpatialRadioNeoForge::tick);
+        NeoForge.EVENT_BUS.addListener(SpatialRadioNeoForge::serverStarting);
+        NeoForge.EVENT_BUS.addListener(SpatialRadioNeoForge::joined);
     }
 
     private static void registerContent(RegisterEvent event) {
@@ -68,12 +70,15 @@ public final class SpatialRadioNeoForge {
         registrar.playToClient(RadioBootstrap.TYPE, RadioBootstrap.CODEC);
         registrar.playToClient(RadioStop.TYPE, RadioStop.CODEC);
         registrar.playToClient(RadioPanel.TYPE, RadioPanel.CODEC);
+        registrar.playToClient(RadioAudioSettings.TYPE, RadioAudioSettings.CODEC);
+        registrar.playToClient(StationStatus.TYPE, StationStatus.CODEC);
         registrar.playToClient(RadioError.TYPE, RadioError.CODEC);
         registrar.playToClient(RadioVoice.TYPE, RadioVoice.CODEC);
         registrar.playToClient(RadioVoiceStop.TYPE, RadioVoiceStop.CODEC);
         registrar.playToClient(RadioGain.TYPE, RadioGain.CODEC);
         registrar.playToClient(StationPlayback.TYPE, StationPlayback.CODEC);
         registrar.playToClient(StationSilence.TYPE, StationSilence.CODEC);
+        registrar.playToServer(RadioRedstoneConfigure.TYPE, RadioRedstoneConfigure.CODEC, (payload, context) -> RadioGameplay.redstone((ServerPlayer)context.player(), payload));
         registrar.playToServer(RadioConfigure.TYPE, RadioConfigure.CODEC, (payload, context) -> RadioGameplay.configure((ServerPlayer)context.player(), payload));
         registrar.playToServer(RadioChannelConfigure.TYPE, RadioChannelConfigure.CODEC, (payload, context) -> RadioGameplay.channel((ServerPlayer)context.player(), payload));
         registrar.playToServer(RadioTiltConfigure.TYPE, RadioTiltConfigure.CODEC, (payload, context) -> RadioGameplay.tilt((ServerPlayer)context.player(), payload));
@@ -86,6 +91,10 @@ public final class SpatialRadioNeoForge {
     }
     private static void commands(RegisterCommandsEvent event) {
         RadioStreamServer.register(event.getDispatcher(), SpatialRadioNeoForge::send);
+    }
+    private static void serverStarting(net.neoforged.neoforge.event.server.ServerStartingEvent event) { RadioGameplay.start(event.getServer()); }
+    private static void joined(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) RadioGameplay.joined(player);
     }
     private static void disconnect(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {

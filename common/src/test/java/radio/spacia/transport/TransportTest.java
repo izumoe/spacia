@@ -12,6 +12,13 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TransportTest {
+    @Test
+    void acceptsTheConfiguredServerSubscriptionBudget() {
+        try (var server = new MoqAudioServer(new InetSocketAddress("127.0.0.1", 0),
+                new CapabilityRegistry(4224), (lease, station) -> false, 4224)) {
+            assertEquals(0, server.subscriberCount());
+        }
+    }
     private final UUID session = UUID.randomUUID();
     private final UUID station = UUID.randomUUID();
 
