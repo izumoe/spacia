@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -24,6 +26,7 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
@@ -63,10 +66,21 @@ public final class DedicatedClientProbe implements ClientModInitializer {
     private boolean connecting;
     private boolean listening;
     private long soundStarts;
+    private long radioScreenInits, radioScreenRemovals, radioEscapeKeys;
+    private String lastRadioScreen = "", lastOpenTarget = "", lastOpenBlock = "", lastOpenResult = "";
     private String error;
 
     @Override public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (!(screen instanceof RadioScreen radio)) return;
+            radioScreenInits++;
+            lastRadioScreen = radio.data.radio() + " at " + radio.data.pos().toShortString() + " open=" + radio.data.open();
+            ScreenEvents.remove(screen).register(removed -> radioScreenRemovals++);
+            ScreenKeyboardEvents.beforeKeyPress(screen).register((current, event) -> {
+                if (event.isEscape()) radioEscapeKeys++;
+            });
+        });
     }
 
     public static void recordPcm(ByteBuffer pcm) {
@@ -128,8 +142,10 @@ public final class DedicatedClientProbe implements ClientModInitializer {
             case "open" -> {
                 var coordinates = command.getAsJsonArray("pos");
                 var pos = new BlockPos(coordinates.get(0).getAsInt(), coordinates.get(1).getAsInt(), coordinates.get(2).getAsInt());
-                client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
-                        new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+                lastOpenTarget = pos.toShortString();
+                lastOpenBlock = BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).toString();
+                lastOpenResult = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false)).toString();
             }
             case "station" -> {
                 var panel = ((RadioScreen)client.gui.screen()).data;
@@ -201,6 +217,13 @@ public final class DedicatedClientProbe implements ClientModInitializer {
         status.addProperty("integratedServer", client.getSingleplayerServer() != null);
         status.addProperty("activeVoices", sounds.stream().filter(client.getSoundManager()::isActive).count());
         status.addProperty("soundStarts", soundStarts);
+        status.addProperty("radioScreenInits", radioScreenInits);
+        status.addProperty("radioScreenRemovals", radioScreenRemovals);
+        status.addProperty("radioEscapeKeys", radioEscapeKeys);
+        status.addProperty("lastRadioScreen", lastRadioScreen);
+        status.addProperty("lastOpenTarget", lastOpenTarget);
+        status.addProperty("lastOpenBlock", lastOpenBlock);
+        status.addProperty("lastOpenResult", lastOpenResult);
         var channels = new JsonObject();
         var tilts = new JsonObject();
         var playback = new JsonObject();
@@ -229,6 +252,13 @@ public final class DedicatedClientProbe implements ClientModInitializer {
         status.add("grilleColors", grilles);
         if (client.player != null) {
             var held = client.player.getMainHandItem();
+            var position = new JsonArray();
+            position.add(client.player.getX()); position.add(client.player.getY()); position.add(client.player.getZ());
+            status.add("playerPosition", position);
+            status.addProperty("playerYaw", client.player.getYRot());
+            status.addProperty("playerPitch", client.player.getXRot());
+            status.addProperty("playerSneaking", client.player.isShiftKeyDown());
+            status.addProperty("heldItem", BuiltInRegistries.ITEM.getKey(held.getItem()).toString());
             var colour = held.get(DataComponents.DYED_COLOR);
             status.addProperty("heldGrilleColor", held.is(RadioContent.GRILLE_ITEM) && colour != null ? colour.rgb() & 0xffffff : -1);
         }
