@@ -47,4 +47,16 @@ class PcmAudioStreamTest {
         stream.close();
         assertNull(stream.read(9600));
     }
+
+    @Test
+    void producerClosureEndsTheSoundStreamInsteadOfPlayingSilenceForever() throws Exception {
+        var buffer = new PcmBuffer(960);
+        buffer.offer(new short[]{1000, -1000});
+        try (var stream = new PcmAudioStream(buffer)) {
+            assertFalse(stream.isClosed());
+            buffer.close();
+            assertTrue(stream.isClosed());
+            assertNull(stream.read(9600));
+        }
+    }
 }

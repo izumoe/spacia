@@ -5,16 +5,22 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import radio.spacia.integration.client.RadioStreamClient;
-import radio.spacia.protocol.RadioBootstrap;
-import radio.spacia.protocol.RadioStop;
+import radio.spacia.protocol.*;
+import radio.spacia.client.radio.RadioScreen;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import radio.spacia.client.audio.AudioCommands;
 
 public final class SpatialRadioFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        RadioScreen.initialize(ClientPlayNetworking::send);
         ClientPlayNetworking.registerGlobalReceiver(RadioBootstrap.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));
-        ClientPlayNetworking.registerGlobalReceiver(RadioStop.TYPE, (payload, context) -> context.client().execute(RadioStreamClient::stop));
+        ClientPlayNetworking.registerGlobalReceiver(RadioStop.TYPE, (payload, context) -> context.client().execute(RadioStreamClient::stopDebug));
+        ClientPlayNetworking.registerGlobalReceiver(RadioPanel.TYPE, (payload, context) -> context.client().execute(() -> RadioScreen.accept(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(RadioError.TYPE, (payload, context) -> context.client().execute(() -> RadioScreen.error(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(RadioVoice.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.accept(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(RadioVoiceStop.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.stop(payload.radio())));
+        ClientPlayNetworking.registerGlobalReceiver(RadioGain.TYPE, (payload, context) -> context.client().execute(() -> RadioStreamClient.gain(payload)));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             RadioStreamClient.stop();
             radio.spacia.client.audio.SpatialAudio.stopTestTone();

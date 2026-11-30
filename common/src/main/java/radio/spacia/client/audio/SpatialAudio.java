@@ -20,7 +20,12 @@ public final class SpatialAudio {
 
     /** Called on the client thread; PCM production belongs on a worker. */
     public static PcmSound play(Vec3 position, PcmBuffer buffer) {
+        return play(position, buffer, 100);
+    }
+
+    public static PcmSound play(Vec3 position, PcmBuffer buffer, int volume) {
         PcmSound sound = new PcmSound(position, CompletableFuture.completedFuture(new PcmAudioStream(buffer)));
+        sound.setRadioVolume(volume);
         if (Minecraft.getInstance().getSoundManager().play(sound) == net.minecraft.client.sounds.SoundEngine.PlayResult.NOT_STARTED) {
             sound.stopPlayback();
         } else {

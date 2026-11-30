@@ -1,0 +1,48 @@
+package radio.spacia.radio;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.resources.Identifier;
+
+/** Selects nearby emitters without opening streams or retaining game-world objects. */
+final class RadioListeners {
+    record Key(UUID player, UUID radio) {}
+    record Listener(UUID player, Identifier dimension, double x, double y, double z) {}
+    record Emitter(UUID radio, UUID station, Identifier dimension, double x, double y, double z, int volume) {}
+    private record Candidate(Key key, Emitter emitter, double distance) {}
+
+    static Map<Key, Emitter> select(List<Listener> listeners, List<Emitter> emitters, Set<Key> previous) {
+        var candidates = new ArrayList<Candidate>();
+        for (var listener : listeners) for (var emitter : emitters) {
+            if (emitter.volume() == 0 || !listener.dimension().equals(emitter.dimension())) continue;
+            var key = new Key(listener.player(), emitter.radio());
+            double dx = listener.x() - emitter.x(), dy = listener.y() - emitter.y(), dz = listener.z() - emitter.z();
+            double distance = dx * dx + dy * dy + dz * dz;
+            int radius = previous.contains(key) ? 54 : 50;
+            if (distance <= radius * radius) candidates.add(new Candidate(key, emitter, distance));
+        }
+        candidates.sort(Comparator.comparingDouble(Candidate::distance)
+                .thenComparing(candidate -> candidate.key().radio()).thenComparing(candidate -> candidate.key().player()));
+        var selected = new LinkedHashMap<Key, Emitter>();
+        var stationIds = new HashSet<UUID>();
+        var counts = new HashMap<UUID, Integer>();
+        for (var candidate : candidates) {
+            if (selected.size() == 64) break;
+            int count = counts.getOrDefault(candidate.key().player(), 0);
+            if (count == 4 || !stationIds.contains(candidate.emitter().station()) && stationIds.size() == 4) continue;
+            stationIds.add(candidate.emitter().station());
+            counts.put(candidate.key().player(), count + 1);
+            selected.put(candidate.key(), candidate.emitter());
+        }
+        return Map.copyOf(selected);
+    }
+
+    private RadioListeners() {}
+}

@@ -22,6 +22,7 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
     private final Vec3 position;
     private final CompletableFuture<AudioStream> stream;
     private volatile boolean stopped;
+    private float radioVolume = 1;
     private int occlusionTicks;
     private Occlusion occlusion = Occlusion.CLEAR;
 
@@ -65,12 +66,18 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
             return;
         }
         Vec3 listener = minecraft.gameRenderer.mainCamera().position();
-        volume = DistanceAttenuation.gain(listener.distanceTo(position), 48) * BASE_VOLUME;
+        volume = DistanceAttenuation.gain(listener.distanceTo(position), 48) * BASE_VOLUME * radioVolume;
         if (--occlusionTicks <= 0) {
             occlusionTicks = 5;
             occlusion = BlockOcclusion.sample(minecraft.level, position, listener, SoundPhysicsBridge.active());
             if (stream.getNow(null) instanceof PcmAudioStream pcm) pcm.setOcclusion(occlusion);
         }
+    }
+
+    public void setRadioVolume(int percent) {
+        if (percent < 0 || percent > 100) throw new IllegalArgumentException("Invalid radio volume");
+        radioVolume = percent / 100f;
+        tick();
     }
 
     float audibility() {

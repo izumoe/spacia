@@ -10,12 +10,14 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import radio.spacia.media.OpusFrame;
 import radio.spacia.protocol.RadioBootstrap;
 import radio.spacia.protocol.RadioStop;
 import radio.spacia.server.ingest.IngestService;
@@ -23,7 +25,7 @@ import radio.spacia.server.ingest.SecureHttpStream;
 import radio.spacia.transport.CapabilityRegistry;
 import radio.spacia.transport.MoqAudioServer;
 
-/** Operator-only vertical slice; gameplay-driven station sharing is added separately. */
+/** Shared media endpoint, also used by the operator development commands. */
 public final class RadioStreamServer implements AutoCloseable {
     private static final Map<MinecraftServer, RadioStreamServer> SERVERS = new ConcurrentHashMap<>();
     private static final ThreadPoolExecutor CONTROL = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
@@ -34,7 +36,8 @@ public final class RadioStreamServer implements AutoCloseable {
         Thread thread = new Thread(task, "Spatial Radio deadlines"); thread.setDaemon(true); return thread;
     });
     static { DEADLINES.setRemoveOnCancelPolicy(true); }
-    private final CapabilityRegistry capabilities = new CapabilityRegistry(32);
+    private final CapabilityRegistry capabilities = new CapabilityRegistry(256);
+    private final Map<UUID, RadioSubscription> radioSubscriptions = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> stations = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> requests = new ConcurrentHashMap<>();
     private final Map<UUID, IngestService.Playback> streams = new ConcurrentHashMap<>();
@@ -48,6 +51,54 @@ public final class RadioStreamServer implements AutoCloseable {
         String bind = server.isDedicatedServer() ? "0.0.0.0" : "127.0.0.1";
         bindAddress = new InetSocketAddress(bind, Integer.getInteger("spatialradio.port", 25566));
     }
+
+    public static RadioStreamServer get(MinecraftServer server) {
+        return SERVERS.computeIfAbsent(server, RadioStreamServer::new);
+    }
+
+    /** Called on a control worker; the lease belongs to one radio/listener pair. */
+    public synchronized RadioBootstrap subscribe(UUID lease, UUID station, double x, double y, double z, BooleanSupplier authorized) {
+        if (closed) throw new IllegalStateException("Radio endpoint is closed");
+        if (radioSubscriptions.putIfAbsent(lease, new RadioSubscription(station, authorized)) != null) throw new IllegalArgumentException("Duplicate radio lease");
+        try {
+            var endpoint = endpoint();
+            byte[] token = capabilities.issue(lease, Instant.now().plusSeconds(299));
+            return new RadioBootstrap(System.getProperty("spatialradio.host", ""), endpoint.address().getPort(),
+                    endpoint.fingerprint(), token, station, x, y, z);
+        } catch (RuntimeException error) {
+            radioSubscriptions.remove(lease); capabilities.revoke(lease);
+            throw error;
+        }
+    }
+
+    public void unsubscribe(UUID lease) {
+        radioSubscriptions.remove(lease); capabilities.revoke(lease);
+        var current = relay;
+        if (current != null) current.revoke(lease);
+    }
+
+    public void publish(UUID station, OpusFrame frame) {
+        var current = relay;
+        if (current != null && !closed) current.publish(station, frame);
+    }
+
+    private synchronized MoqAudioServer endpoint() {
+        if (closed) throw new IllegalStateException("Radio endpoint is closed");
+        if (relay == null) {
+            var candidate = new MoqAudioServer(bindAddress, capabilities, this::authorized, 128);
+            if (closed) { candidate.close(); throw new IllegalStateException("Radio endpoint is closed"); }
+            relay = candidate;
+        }
+        return relay;
+    }
+
+    private boolean authorized(UUID session, UUID station) {
+        var radio = radioSubscriptions.get(session);
+        return radio != null && radio.station().equals(station) && radio.authorized().getAsBoolean()
+                || station.equals(stations.get(session)) && station.equals(requests.get(session));
+    }
+
+    private record RadioSubscription(UUID station, BooleanSupplier authorized) {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, BiConsumer<ServerPlayer, CustomPacketPayload> send) {
         dispatcher.register(Commands.literal("spatialradio")
@@ -85,11 +136,7 @@ public final class RadioStreamServer implements AutoCloseable {
         UUID playerId = player.getUUID();
         try {
             if (closed || !station.equals(requests.get(playerId))) return;
-            if (relay == null) {
-                var candidate = new MoqAudioServer(bindAddress, capabilities, (session, id) -> id.equals(stations.get(session)) && id.equals(requests.get(session)), 4);
-                if (!closed) relay = candidate;
-                if (closed) { candidate.close(); return; }
-            }
+            endpoint();
             stop(playerId);
             if (closed || !station.equals(requests.get(playerId))) return;
             stations.put(playerId, station);
@@ -169,7 +216,7 @@ public final class RadioStreamServer implements AutoCloseable {
     public static void stopAll(MinecraftServer server) {
         var service = SERVERS.remove(server);
         if (service != null) {
-            service.closed = true; service.requests.clear(); service.stations.clear();
+            service.closed = true; service.requests.clear(); service.stations.clear(); service.radioSubscriptions.clear();
             cleanup(service::close);
         }
     }
@@ -178,7 +225,7 @@ public final class RadioStreamServer implements AutoCloseable {
         closed = true;
         MoqAudioServer current = relay;
         relay = null;
-        stations.clear(); requests.clear();
+        stations.clear(); requests.clear(); radioSubscriptions.clear();
         for (var expiry : expirations.values()) expiry.cancel(false);
         expirations.clear(); ingest.close(); streams.clear();
         if (current != null) current.close();

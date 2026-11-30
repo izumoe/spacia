@@ -9,8 +9,9 @@ import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlers
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import radio.spacia.integration.client.RadioStreamClient;
-import radio.spacia.protocol.RadioBootstrap;
-import radio.spacia.protocol.RadioStop;
+import radio.spacia.protocol.*;
+import radio.spacia.client.radio.RadioScreen;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 @EventBusSubscriber(modid = "spatial_radio", value = Dist.CLIENT)
 public final class SpatialRadioNeoForgeClient {
@@ -21,8 +22,14 @@ public final class SpatialRadioNeoForgeClient {
 
     @SubscribeEvent
     public static void registerPayloadHandlers(RegisterClientPayloadHandlersEvent event) {
+        RadioScreen.initialize(ClientPacketDistributor::sendToServer);
         event.register(RadioBootstrap.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
-        event.register(RadioStop.TYPE, (payload, context) -> RadioStreamClient.stop());
+        event.register(RadioStop.TYPE, (payload, context) -> RadioStreamClient.stopDebug());
+        event.register(RadioPanel.TYPE, (payload, context) -> RadioScreen.accept(payload));
+        event.register(RadioError.TYPE, (payload, context) -> RadioScreen.error(payload));
+        event.register(RadioVoice.TYPE, (payload, context) -> RadioStreamClient.accept(payload));
+        event.register(RadioVoiceStop.TYPE, (payload, context) -> RadioStreamClient.stop(payload.radio()));
+        event.register(RadioGain.TYPE, (payload, context) -> RadioStreamClient.gain(payload));
     }
 
     @SubscribeEvent

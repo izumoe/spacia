@@ -26,7 +26,7 @@ public final class PcmAudioStream implements AudioStream {
     @Override
     public ByteBuffer read(int expectedSize) {
         if (expectedSize <= 0 || (expectedSize & 1) != 0) throw new IllegalArgumentException("Expected whole PCM samples");
-        if (closed) return null;
+        if (isClosed()) return null;
         output.clear().limit(Math.min(expectedSize, BUFFER_BYTES));
         pcm.read(output);
         output.flip();
@@ -37,7 +37,7 @@ public final class PcmAudioStream implements AudioStream {
     void setOcclusion(Occlusion occlusion) { filter.setOcclusion(occlusion); }
 
     public boolean isClosed() {
-        return closed;
+        return closed || pcm.isClosed();
     }
 
     @Override

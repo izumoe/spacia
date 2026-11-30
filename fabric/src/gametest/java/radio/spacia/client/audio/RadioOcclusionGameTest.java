@@ -29,6 +29,12 @@ public final class RadioOcclusionGameTest implements FabricClientGameTest {
                 try {
                     context.waitFor(client -> sound.audibility() > 0.1f && client.getSoundManager().isActive(sound));
                     float clearGain = context.computeOnClient(client -> sound.audibility());
+                    context.runOnClient(client -> sound.setRadioVolume(0));
+                    context.waitFor(client -> sound.audibility() == 0 && SpatialAudio.musicGain() == 1);
+                    context.runOnClient(client -> sound.setRadioVolume(25));
+                    context.waitFor(client -> Math.abs(sound.audibility() - clearGain * 0.25f) < 0.01f);
+                    context.runOnClient(client -> sound.setRadioVolume(100));
+                    context.waitFor(client -> sound.audibility() > clearGain * 0.9f);
                     boolean external = context.computeOnClient(client -> SoundPhysicsBridge.active());
                     if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sound_physics_remastered") && !external) {
                         throw new AssertionError("Sound Physics bridge did not activate");
@@ -45,6 +51,8 @@ public final class RadioOcclusionGameTest implements FabricClientGameTest {
                     world.getServer().runCommand("fill 2 101 -2 2 105 2 minecraft:air");
                     world.getConnection().waitForClientboundPackets();
                     context.waitFor(client -> sound.audibility() > clearGain * 0.9f);
+                    context.runOnClient(client -> pcm.close());
+                    context.waitFor(client -> sound.isStopped() && !client.getSoundManager().isActive(sound) && SpatialAudio.musicGain() == 1);
                 } finally {
                     context.runOnClient(client -> sound.stopPlayback());
                     worker.shutdownNow();
