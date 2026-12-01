@@ -66,5 +66,9 @@ in its release workflows, then rebuild the mod against that replacement artifact
 
 The source inventory was checked with `cargo tree --locked --package moq-ffi
 --target <target> --edges normal,build --prefix none --format '{p} {l}'` for
-each target above. These source and notice records do not grant additional
-patent rights or change any dependency's license.
+each target above. A native macOS ARM64 build with Rust 1.100.0 completed and
+passed the packaged mod's native-loading smoke check through the override above,
+including starting a moq server with the unmodified published Kotlin bindings.
+Rebuilds for the other native targets were not performed locally. These source
+and notice records do not grant additional patent rights or change any
+dependency's license.
