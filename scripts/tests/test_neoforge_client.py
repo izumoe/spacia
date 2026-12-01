@@ -1,6 +1,5 @@
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -67,9 +66,9 @@ class NeoForgeClientTest(unittest.TestCase):
         args = client_command(Path("/jdk/bin/java"), {"assets": "/assets", "assetIndex": "idx"}, Path("/game"), Path("/install"),
                               profile, [Path("/libs/loader.jar"), Path("/libs/client.jar")], 25565, ["--enable-native-access=ALL-UNNAMED"])
         self.assertIn("net.neoforged.fml.startup.Client", args)
-        self.assertIn("-DlibraryDirectory=/install/libraries", args)
+        self.assertIn(f"-DlibraryDirectory={Path('/install') / 'libraries'}", args)
         self.assertIn("-Djava.net.preferIPv6Addresses=system", args)
-        self.assertEqual("/game", args[args.index("--gameDir") + 1])
+        self.assertEqual(str(Path("/game")), args[args.index("--gameDir") + 1])
         self.assertEqual("127.0.0.1:25565", args[args.index("--quickPlayMultiplayer") + 1])
         self.assertEqual("26.1.2.130", args[args.index("--fml.neoForgeVersion") + 1])
         self.assertNotIn("net.fabricmc.loader.impl.launch.knot.KnotClient", args)
