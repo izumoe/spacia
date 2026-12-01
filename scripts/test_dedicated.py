@@ -109,7 +109,7 @@ def main():
         installer = directory.parent / f"neoforge-{version}-installer.jar"
         if not installer.is_file():
             urlretrieve(f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{version}/neoforge-{version}-installer.jar", installer)
-        subprocess.run([str(JAVA), "-jar", str(installer), "--installServer", str(directory)], cwd=ROOT, check=True)
+        subprocess.run([str(JAVA), "-jar", str(installer), "--installServer", str(directory)], cwd=directory, check=True)
     if not directory.is_dir():
         parser.error(f"Install the {args.loader} server into {directory} first")
     run = ROOT / "build/dedicated/runs" / f"{args.loader}-{time.time_ns()}"

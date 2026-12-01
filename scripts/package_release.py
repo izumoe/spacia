@@ -42,7 +42,7 @@ def package_release(root, output):
     root, output = Path(root).resolve(), Path(output).resolve()
     status = subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True)
     if status:
-        raise ValueError("Release packaging requires a clean committed checkout")
+        raise ValueError("Release packaging requires a clean committed checkout:\n" + status)
     if not (root / "LICENSE").is_file():
         raise ValueError("Release is missing LICENSE")
     properties = dict(line.split("=", 1) for line in (root / "gradle.properties").read_text().splitlines()

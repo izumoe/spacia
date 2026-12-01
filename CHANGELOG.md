@@ -6,6 +6,7 @@
 - Supply matching project sources, 406 pinned dependency source archives and full JVM/native notices alongside the installable jars and SHA-256 checksums.
 - Document source-based rebuilds and native-library replacement; verify rebuilt AAC, MP3 and moq components on macOS arm64.
 - Publish tagged beta releases only after Linux, Windows and macOS CI pass, with version and checksum checks before uploading assets.
+- Keep fresh test-server installation logs inside the server directory so source packaging can require a clean checkout; report dirty paths when that check fails.
 
 ## Now playing and favourites
 

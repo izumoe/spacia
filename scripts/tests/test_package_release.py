@@ -174,8 +174,9 @@ class PackageReleaseTest(unittest.TestCase):
     def test_rejects_dirty_or_unlicensed_project_and_development_version(self):
         license_file = self.root / "LICENSE"
         license_file.write_text("uncommitted change")
-        with self.assertRaisesRegex(ValueError, "clean"):
+        with self.assertRaisesRegex(ValueError, "clean") as failure:
             package_release(self.root, self.output)
+        self.assertIn("LICENSE", str(failure.exception))
         license_file.unlink()
         self.commit()
         with self.assertRaisesRegex(ValueError, "LICENSE"):
