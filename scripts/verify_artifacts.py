@@ -38,6 +38,17 @@ for loader in ("fabric", "neoforge"):
         assert not any("QuicAudioServer" in n or "tone.mp3" in n for n in jar.namelist())
         assert "spatial_radio.gametest.mixins.json" not in jar.namelist(), "Local HTTP fixture policy leaked into the mod"
         assert "radio/spacia/ingest/tone-stereo.aac" not in jar.namelist(), "AAC test fixture leaked into the mod"
+        project_license = "META-INF/licenses/spatial-radio/LICENSE"
+        assert jar.read(project_license) == (root / "LICENSE").read_bytes(), "Project license differs from source"
+        assert "META-INF/licenses/spatial-radio/SOURCES.txt" in jar.namelist(), "Missing release source location"
+        jvm_notice = "META-INF/licenses/spatial-radio-jvm/NOTICE.txt"
+        assert jvm_notice in jar.namelist(), "Missing JVM dependency notices"
+        for required in (b"GNU LESSER GENERAL PUBLIC LICENSE", b"libffi", b"Apache License", b"JLayer"):
+            assert required in jar.read(jvm_notice), "Incomplete JVM dependency notices"
+        moq_notice = "META-INF/licenses/spatial-radio-moq/NOTICE.txt"
+        assert moq_notice in jar.namelist(), "Missing moq native dependency notices"
+        for required in (b"Mozilla Public License", b"aws-lc", b"openh264", b"moq-ffi"):
+            assert required in jar.read(moq_notice), "Incomplete moq native dependency notices"
         for notice in ("README", "lavaplayer", "fdk-aac", "mpg123", "libsamplerate", "opus", "vorbis", "ogg"):
             assert f"META-INF/licenses/spatial-radio-aac/{notice}.txt" in jar.namelist(), f"Missing AAC dependency notice {notice}"
         if loader == "fabric":
