@@ -3,7 +3,7 @@ Spatial Radio: JVM dependency notices
 JLayer 1.0.1 is distributed under LGPL-2.1, selected under its published
 GNU Library General Public License version 2-or-later permission. It remains
 an unmodified, separate nested jar. Complete published source is in the release
-source bundle, together with rebuild and replacement instructions in MOQ-BUILD.md.
+source bundle, together with rebuild and replacement instructions in README.md.
 Modification and reverse engineering for debugging such modifications to LGPL
 components are permitted; the project's own license does not restrict those rights.
 

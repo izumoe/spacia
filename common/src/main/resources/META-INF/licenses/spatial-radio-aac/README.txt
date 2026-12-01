@@ -32,8 +32,11 @@ libogg 1.3.3: BSD 3-Clause, reproduced in ogg.txt.
 Source: https://github.com/xiph/ogg/tree/v1.3.3
 
 The connector binaries and these dependencies are used without modification.
-Their authors do not endorse Spatial Radio. These notices do not replace
-the complete corresponding source, relinking materials or other obligations
-that may apply when distributing a release. Release distribution must provide
-the required source and satisfy the applicable licenses, including FDK AAC's
-source-availability terms and LGPL requirements for the connector's mpg123.
+Their authors do not endorse Spatial Radio. Complete sources and rebuild/relink
+instructions accompany the mod jars in spatial-radio-<version>-sources.zip at:
+https://github.com/izumoe/spacia/releases
+
+The source bundle's dependencies.json identifies the exact archives and hashes.
+NATIVE-BUILD.md explains source assembly, a verified macOS arm64 rebuild and the
+existing native-library path override for replacement without modifying the mod.
+Dependency licenses and FDK AAC's separate patent terms remain in effect.

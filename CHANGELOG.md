@@ -1,5 +1,12 @@
 # Development changelog
 
+## 0.1.0-beta.1 release preparation
+
+- Apply EUPL 1.2 to the project and include the license and source location in both mod jars. Keep dependency licenses separate.
+- Supply matching project sources, 406 pinned dependency source archives and full JVM/native notices alongside the installable jars and SHA-256 checksums.
+- Document source-based rebuilds and native-library replacement; verify rebuilt AAC, MP3 and moq components on macOS arm64.
+- Publish tagged beta releases only after Linux, Windows and macOS CI pass, with version and checksum checks before uploading assets.
+
 ## Now playing and favourites
 
 - Broadcast ICY track titles to listeners, including the current title when joining a playing station. Decode UTF-8 or legacy Latin-1 metadata without changing the audio stream.
