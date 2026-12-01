@@ -1,6 +1,6 @@
 modLoader = "javafml"
 loaderVersion = "${neoforge_loader_version_range}"
-license = "All Rights Reserved"
+license = "EUPL-1.2"
 
 [[mods]]
 modId = "${mod_id}"

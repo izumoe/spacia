@@ -1,0 +1,9 @@
+Spatial Radio is licensed under EUPL 1.2; see LICENSE in this directory.
+Bundled dependencies retain the licenses in the neighbouring directories and
+inside their jars.
+
+Matching project and dependency sources, including native rebuild and replacement
+instructions, accompany each release as spatial-radio-<version>-sources.zip:
+https://github.com/izumoe/spacia/releases
+
+Development source: https://github.com/izumoe/spacia

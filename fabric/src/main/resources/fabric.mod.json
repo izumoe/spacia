@@ -3,6 +3,7 @@
   "id": "${mod_id}",
   "version": "${version}",
   "name": "${mod_name}",
+  "license": "EUPL-1.2",
   "description": "Spatial internet radio for Minecraft.",
   "environment": "*",
   "entrypoints": { "main": ["radio.spacia.fabric.SpatialRadioFabric"], "client": ["radio.spacia.fabric.client.SpatialRadioFabricClient"] },
