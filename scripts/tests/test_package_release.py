@@ -137,6 +137,16 @@ class PackageReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected release assets"):
             package_release(self.root, self.output)
 
+    def test_accepts_source_archive_names_with_semver_build_metadata(self):
+        name = "dependency-1.0+wasi-preview-sources.jar"
+        self.manifest["sources"][0]["file"] = name
+        self.manifest["artifacts"]["dependency-1.jar"] = [name]
+        self.save_manifest()
+        self.commit()
+        package_release(self.root, self.output)
+        with zipfile.ZipFile(self.output / f"spatial-radio-{self.version}-sources.zip") as archive:
+            self.assertEqual(self.body, archive.read("dependencies/" + name))
+
     def test_rejects_corrupt_cached_sources(self):
         package_release(self.root, self.output)
         cached = next((self.root / "build/release-sources").glob("*"))

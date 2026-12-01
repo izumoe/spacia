@@ -55,7 +55,7 @@ def package_release(root, output):
     sources = {}
     for source in manifest["sources"]:
         name = source["file"]
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name) or name in sources:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", name) or name in sources:
             raise ValueError("Unsafe or duplicate dependency source filename")
         if not re.fullmatch(r"[0-9a-f]{64}", source["sha256"]):
             raise ValueError("Invalid source checksum")
