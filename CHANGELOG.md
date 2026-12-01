@@ -1,6 +1,6 @@
 # Development changelog
 
-## Minecraft 26.1.2 backport
+## 0.1.0-beta.2 (Minecraft 26.1.2)
 
 - Target Fabric and NeoForge on Minecraft 26.1.2 with Java 25; retain the existing radio, speaker and audio features.
 - Adapt block registration, recipes, grilles, screens and sound hooks to the 26.1.2 APIs, with native game coverage.
