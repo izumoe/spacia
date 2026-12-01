@@ -1,5 +1,6 @@
 package radio.spacia.client.radio;
 
+import radio.spacia.GameTestNetwork;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -36,7 +37,7 @@ public final class NowPlayingBroadcastGameTest implements FabricClientGameTest {
             server.runCommand("gamemode creative @p");
             server.runCommand("tp @p 5.5 101 0.5 90 0");
             server.runCommand("setblock 2 101 0 spatial_radio:multiroom_speaker");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.runOnClient(client -> {
                 ClientRadioSettings.setVolume(100);
                 client.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.2);
@@ -60,15 +61,15 @@ public final class NowPlayingBroadcastGameTest implements FabricClientGameTest {
             metadata.set(block("Artist - Current track"));
             context.waitFor(client -> "Artist - Current track".equals(RadioStreamClient.nowPlaying().title()), 200);
             server.runCommand("tp @p 200 101 200");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> RadioStreamClient.nowPlaying().title().isEmpty(), 100);
             metadata.set(block("Artist - While away"));
             context.waitTicks(15);
             context.runOnClient(client -> check(RadioStreamClient.nowPlaying().title().isEmpty(), "Out-of-range metadata reached the HUD"));
             server.runCommand("tp @p 5.5 101 0.5 90 0");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> "Artist - While away".equals(RadioStreamClient.nowPlaying().title()), 300);
-            context.runOnClient(client -> client.gui.hud.getChat().clearMessages(false));
+            context.runOnClient(client -> client.gui.getChat().clearMessages(false));
             context.takeScreenshot("radio-broadcast-now-playing");
             server.runOnServer(game -> {
                 var radio = (RadioBlockEntity)game.overworld().getBlockEntity(POS);

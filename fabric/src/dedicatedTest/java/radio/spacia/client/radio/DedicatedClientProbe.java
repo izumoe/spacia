@@ -108,18 +108,18 @@ public final class DedicatedClientProbe implements ClientModInitializer {
                 });
                 listening = true;
             }
-            if (!connecting && client.gui.screen() instanceof TitleScreen) connect(client);
+            if (!connecting && client.screen instanceof TitleScreen) connect(client);
             Path input = directory.resolve("command.json");
             if (Files.exists(input)) {
                 var next = JsonParser.parseString(Files.readString(input)).getAsJsonObject();
                 if (next.get("id").getAsInt() > currentId) {
                     command = next; currentId = next.get("id").getAsInt();
-                    previousScreen = client.gui.screen();
+                    previousScreen = client.screen;
                     execute(client);
                 }
             }
             if (command != null && complete(client)) { acknowledged = currentId; command = null; }
-            if (client.gui.screen() instanceof DisconnectedScreen disconnected) error = disconnected.getNarrationMessage().getString();
+            if (client.screen instanceof DisconnectedScreen disconnected) error = disconnected.getNarrationMessage().getString();
         } catch (Exception failure) {
             error = failure.toString();
         }
@@ -148,27 +148,27 @@ public final class DedicatedClientProbe implements ClientModInitializer {
                         new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false)).toString();
             }
             case "station" -> {
-                var panel = ((RadioScreen)client.gui.screen()).data;
+                var panel = ((RadioScreen)client.screen).data;
                 UUID station = command.has("station") ? UUID.fromString(command.get("station").getAsString()) : null;
                 ClientPlayNetworking.send(new StationSave(panel.pos(), panel.radio(), station,
                         command.get("name").getAsString(), command.get("url").getAsString(), command.get("public").getAsBoolean()));
             }
             case "configure" -> {
-                var panel = ((RadioScreen)client.gui.screen()).data;
+                var panel = ((RadioScreen)client.screen).data;
                 ClientPlayNetworking.send(new RadioConfigure(panel.pos(), panel.radio(), UUID.fromString(command.get("station").getAsString()),
                         command.get("enabled").getAsBoolean(), command.get("volume").getAsInt()));
             }
             case "channel" -> {
-                var panel = ((RadioScreen)client.gui.screen()).data;
+                var panel = ((RadioScreen)client.screen).data;
                 ClientPlayNetworking.send(new RadioChannelConfigure(panel.pos(), panel.radio(),
                         SpeakerChannel.valueOf(command.get("channel").getAsString())));
             }
             case "tilt" -> {
-                var panel = ((RadioScreen)client.gui.screen()).data;
+                var panel = ((RadioScreen)client.screen).data;
                 ClientPlayNetworking.send(new RadioTiltConfigure(panel.pos(), panel.radio(), command.get("tilt").getAsInt()));
             }
             case "redstone" -> {
-                var panel = ((RadioScreen)client.gui.screen()).data;
+                var panel = ((RadioScreen)client.screen).data;
                 ClientPlayNetworking.send(new radio.spacia.protocol.RadioRedstoneConfigure(panel.pos(), panel.radio(), command.get("enabled").getAsBoolean()));
             }
             case "personalVolume" -> {
@@ -182,14 +182,14 @@ public final class DedicatedClientProbe implements ClientModInitializer {
                         new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
             }
             case "group" -> {
-                var panel = ((RadioScreen)client.gui.screen()).data;
+                var panel = ((RadioScreen)client.screen).data;
                 ClientPlayNetworking.send(new GroupSave(panel.pos(), panel.radio(), null, command.get("name").getAsString()));
             }
             case "link" -> {
-                var panel = ((RadioScreen)client.gui.screen()).data;
+                var panel = ((RadioScreen)client.screen).data;
                 ClientPlayNetworking.send(new RadioLink(panel.pos(), panel.radio(), UUID.fromString(command.get("group").getAsString())));
             }
-            case "close" -> client.gui.setScreen(null);
+            case "close" -> client.setScreen(null);
             case "dropMedia" -> media.close();
             case "disconnect" -> client.disconnect(new TitleScreen(), false);
             case "reconnect" -> connect(client);
@@ -200,7 +200,7 @@ public final class DedicatedClientProbe implements ClientModInitializer {
 
     private boolean complete(Minecraft client) {
         return switch (command.get("action").getAsString()) {
-            case "open", "station", "configure", "channel", "tilt", "redstone", "group", "link" -> client.gui.screen() instanceof RadioScreen && client.gui.screen() != previousScreen;
+            case "open", "station", "configure", "channel", "tilt", "redstone", "group", "link" -> client.screen instanceof RadioScreen && client.screen != previousScreen;
             case "disconnect" -> client.level == null;
             case "reconnect" -> client.level != null && client.player != null;
             default -> true;
@@ -267,9 +267,9 @@ public final class DedicatedClientProbe implements ClientModInitializer {
         status.addProperty("mediaConnections", MEDIA_CONNECTIONS.get());
         status.addProperty("mediaPort", mediaPort);
         status.addProperty("musicGain", SpatialAudio.musicGain());
-        status.addProperty("screen", client.gui.screen() == null ? "" : client.gui.screen().getClass().getSimpleName());
+        status.addProperty("screen", client.screen == null ? "" : client.screen.getClass().getSimpleName());
         if (error != null) status.addProperty("error", error);
-        if (client.gui.screen() instanceof RadioScreen radio) {
+        if (client.screen instanceof RadioScreen radio) {
             var panel = radio.data;
             var detail = new JsonObject();
             detail.addProperty("radio", panel.radio().toString());

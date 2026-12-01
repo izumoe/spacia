@@ -1,5 +1,6 @@
 package radio.spacia.client.radio;
 
+import radio.spacia.GameTestNetwork;
 import java.net.InetSocketAddress;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,7 +36,7 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
             String expected = Component.translatable("spatial_radio.error.station_unavailable").getString();
             var bootstrap = new RadioBootstrap("127.0.0.1", endpoint.address().getPort(), endpoint.fingerprint(), new byte[32], UUID.randomUUID(), 0, 0, 0);
             context.runOnClient(client -> {
-                client.gui.hud.getChat().setVisibleMessageFilter(message -> {
+                client.gui.getChat().setVisibleMessageFilter(message -> {
                     if (message.content().getString().equals(expected)) notified.set(true);
                     return true;
                 });
@@ -46,7 +47,7 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
             finally {
                 context.runOnClient(client -> {
                     RadioStreamClient.stop();
-                    client.gui.hud.getChat().setVisibleMessageFilter(message -> true);
+                    client.gui.getChat().setVisibleMessageFilter(message -> true);
                 });
             }
         }
@@ -63,7 +64,7 @@ public final class RadioPlaybackLifecycleGameTest implements FabricClientGameTes
              var transmitter = Executors.newSingleThreadScheduledExecutor()) {
             world.getServer().runCommand("gamemode creative @p");
             world.getServer().runCommand("tp @p 0.5 101 1.5");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             byte[] opus;
             try (var encoder = new OpusCodec.Encoder(1, 64000)) {
                 short[] tone = new short[960];

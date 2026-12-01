@@ -5,6 +5,7 @@
   "environment": "client",
   "mixins": ["spatial_radio.gametest.mixins.json"],
   "entrypoints": {
+    "client": ["radio.spacia.GameTestNetwork"],
     "fabric-client-gametest": [
       "radio.spacia.client.radio.NowPlayingBroadcastGameTest",
       "radio.spacia.client.radio.FavouriteStationsGameTest",

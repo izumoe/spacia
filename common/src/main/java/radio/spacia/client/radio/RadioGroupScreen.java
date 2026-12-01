@@ -66,7 +66,7 @@ final class RadioGroupScreen extends Screen {
     private void edit(UUID id, String name) {
         var editor = new RadioGroupScreen(radio);
         editor.editing = true; editor.editId = id; editor.name = name; editor.page = page;
-        minecraft.gui.setScreen(editor);
+        minecraft.setScreen(editor);
     }
 
     private void editor() {
@@ -81,8 +81,8 @@ final class RadioGroupScreen extends Screen {
         addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, button -> onClose())
                 .bounds(left + half + 6, top + 136, panelWidth - half - 6, 20).build());
         if (editId != null) {
-            addRenderableWidget(Button.builder(Component.translatable("spatial_radio.delete"), button -> minecraft.gui.setScreen(new ConfirmScreen(answer -> {
-                minecraft.gui.setScreen(this);
+            addRenderableWidget(Button.builder(Component.translatable("spatial_radio.delete"), button -> minecraft.setScreen(new ConfirmScreen(answer -> {
+                minecraft.setScreen(this);
                 if (answer) RadioScreen.send(new GroupDelete(radio.data.pos(), radio.data.radio(), editId));
             }, Component.translatable("spatial_radio.delete_group"), Component.literal(name), Component.translatable("spatial_radio.delete"), CommonComponents.GUI_CANCEL)))
                     .bounds(left + panelWidth - 70, top + 10, 70, 20).build());
@@ -116,8 +116,8 @@ final class RadioGroupScreen extends Screen {
     @Override public void onClose() {
         if (editing) {
             var groups = new RadioGroupScreen(radio); groups.page = page;
-            minecraft.gui.setScreen(groups);
+            minecraft.setScreen(groups);
         }
-        else minecraft.gui.setScreen(radio);
+        else minecraft.setScreen(radio);
     }
 }

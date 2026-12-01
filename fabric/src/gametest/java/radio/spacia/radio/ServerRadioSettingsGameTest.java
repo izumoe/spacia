@@ -1,5 +1,6 @@
 package radio.spacia.radio;
 
+import radio.spacia.GameTestNetwork;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,7 +41,7 @@ public final class ServerRadioSettingsGameTest implements FabricClientGameTest {
                     check(transport.settings().equals(new ServerRadioConfig(1, 1, 2, 3, 12, 0)), "Server startup ignored configured audio budgets");
                     check(transport == RadioStreamServer.get(server), "World did not retain its shared media service");
                 });
-                world.getConnection().waitForClientboundPackets();
+                GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                 context.waitFor(client -> ClientRadioSettings.range() == 12 && maxStations() == 1);
             }
             context.waitFor(client -> client.level == null && ClientRadioSettings.range() == 48 && maxStations() == 4);

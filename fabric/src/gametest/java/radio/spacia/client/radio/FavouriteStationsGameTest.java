@@ -1,5 +1,6 @@
 package radio.spacia.client.radio;
 
+import radio.spacia.GameTestNetwork;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
@@ -49,7 +50,7 @@ public final class FavouriteStationsGameTest implements FabricClientGameTest {
                 ClientRadioSettings.initialize(settings.resolveSibling("favourites-game-test.json"));
                 ClientRadioSettings.setFavourite(ids.get(5), true);
             });
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(5);
             server.runOnServer(game -> {
                 var player = game.getPlayerList().getPlayers().getFirst();
@@ -60,7 +61,7 @@ public final class FavouriteStationsGameTest implements FabricClientGameTest {
             });
             context.waitForScreen(RadioScreen.class);
             context.runOnClient(client -> {
-                var screen = (RadioScreen)client.gui.screen();
+                var screen = (RadioScreen)client.screen;
                 check(rows(screen).equals(List.of("Alpha", "Bravo", "Charlie")), "Mine filter included foreign favourites or changed station order");
                 check(!station(screen, "Alpha").active, "Selected station remained selectable");
                 clickStar(screen, "Charlie");
@@ -73,12 +74,12 @@ public final class FavouriteStationsGameTest implements FabricClientGameTest {
                 check(rows(screen).equals(List.of("Alpha", "Bravo", "Charlie")), "Removing a favourite did not restore station order");
                 check(!ClientRadioSettings.isFavourite(ids.get(2)), "Removing the star kept the favourite");
             });
-            var screen = context.computeOnClient(client -> client.gui.screen());
+            var screen = context.computeOnClient(client -> client.screen);
             context.waitTicks(5);
-            check(context.computeOnClient(client -> client.gui.screen() == screen), "Starring a station sent a radio configuration");
+            check(context.computeOnClient(client -> client.screen == screen), "Starring a station sent a radio configuration");
             context.clickScreenButton("Public");
             context.runOnClient(client -> {
-                var radio = (RadioScreen)client.gui.screen();
+                var radio = (RadioScreen)client.screen;
                 check(rows(radio).equals(List.of("Public alpha", "Public zulu")), "Public filter included private favourites");
                 clickStar(radio, "Public zulu");
                 check(rows(radio).equals(List.of("Public zulu", "Public alpha")), "Public favourite did not move first");
@@ -94,7 +95,7 @@ public final class FavouriteStationsGameTest implements FabricClientGameTest {
             });
             context.takeScreenshot("radio-favourite-stations");
             context.clickScreenButton("Done");
-            context.waitFor(client -> client.gui.screen() == null);
+            context.waitFor(client -> client.screen == null);
             server.runOnServer(game -> {
                 var player = game.getPlayerList().getPlayers().getFirst();
                 game.overworld().setBlock(POS, Blocks.AIR.defaultBlockState(), 3);
@@ -103,9 +104,9 @@ public final class FavouriteStationsGameTest implements FabricClientGameTest {
                 radio.claim(UUID.randomUUID());
                 RadioGameplay.open(player, radio);
             });
-            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && !radio.data.editable());
+            context.waitFor(client -> client.screen instanceof RadioScreen radio && !radio.data.editable());
             context.runOnClient(client -> {
-                var radio = (RadioScreen)client.gui.screen();
+                var radio = (RadioScreen)client.screen;
                 check(!station(radio, "Alpha").active, "Foreign radio allowed station changes");
                 clickStar(radio, "Bravo");
                 check(ClientRadioSettings.isFavourite(ids.get(1)), "Foreign radio prevented a personal favourite");

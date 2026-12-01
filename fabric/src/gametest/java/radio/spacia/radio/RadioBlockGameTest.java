@@ -1,5 +1,7 @@
 package radio.spacia.radio;
 
+import radio.spacia.GameTestNetwork;
+import com.mojang.serialization.JsonOps;
 import java.util.UUID;
 import java.util.Arrays;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -41,6 +43,8 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         try (var world = context.worldBuilder().create()) {
             world.getServer().runOnServer(server -> {
+                recipeAdvancements(server);
+                blockCodecs();
                 ownership();
                 persistence(server.registryAccess());
                 volumeAndStationRemoval();
@@ -87,13 +91,21 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
             world.getServer().runCommand("setblock -1 103 2 spatial_radio:wall_speaker[facing=north,rotation=1]");
             world.getServer().runCommand("setblock 4 103 2 spatial_radio:wall_speaker[facing=north,rotation=15]");
             world.getServer().runCommand("tp @p 1.5 101 -7.5 0 8");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(20);
             context.takeScreenshot("speaker-angles");
         }
         context.waitFor(client -> Thread.getAllStackTraces().keySet().stream()
                 .noneMatch(thread -> thread.isAlive() && thread.getName().equals("Spatial Radio stations")), 200);
         radio.spacia.GameTestCompletion.passed(getClass());
+    }
+
+    private static void recipeAdvancements(MinecraftServer server) {
+        for (String name : new String[]{"radio", "multiroom_speaker", "bookshelf_speaker", "floorstanding_speaker",
+                "wall_speaker", "hifi_speaker", "speaker_stand", "speaker_grille"}) {
+            var id = Identifier.fromNamespaceAndPath("spatial_radio", "recipes/" + name);
+            check(server.getAdvancements().get(id) != null, "Missing recipe unlock advancement: " + id);
+        }
     }
 
     private static void ownership() {
@@ -122,6 +134,22 @@ public final class RadioBlockGameTest implements FabricClientGameTest {
         check(owner.equals(loaded.owner()) && station.equals(loaded.station()), "Ownership or station was not saved");
         check(loaded.enabled() && loaded.volume() == 42, "Power or volume was not saved");
         check(!radio.id().equals(radio().id()), "Fresh radios shared an identity");
+    }
+
+    private static void blockCodecs() {
+        for (var block : new RadioBlock[]{RadioContent.RADIO, RadioContent.MULTIROOM, RadioContent.BOOKSHELF,
+                RadioContent.FLOORSTANDING, RadioContent.WALL, RadioContent.HIFI}) {
+            var codec = block.codec().codec();
+            var encoded = codec.encodeStart(JsonOps.INSTANCE, block).getOrThrow();
+            var decoded = codec.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+            check(decoded == block, "Block codec did not preserve the registered speaker");
+            check(decoded.kind() == block.kind(), "Block codec changed the speaker kind");
+            if (block.kind() == RadioKind.WALL) {
+                check(decoded instanceof WallSpeakerBlock, "Block codec lost the wall speaker subclass");
+                check(decoded.defaultBlockState().hasProperty(BlockStateProperties.HORIZONTAL_FACING)
+                        && decoded.defaultBlockState().hasProperty(WallSpeakerBlock.TILT), "Block codec lost wall mounting or tilt");
+            }
+        }
     }
 
     private static void volumeAndStationRemoval() {

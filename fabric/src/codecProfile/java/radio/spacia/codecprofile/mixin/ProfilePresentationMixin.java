@@ -1,6 +1,5 @@
 package radio.spacia.codecprofile.mixin;
 
-import com.mojang.renderpearl.backend.opengl.GlSurface;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -10,18 +9,18 @@ import radio.spacia.codecprofile.CodecProfileMod;
 import radio.spacia.codecprofile.FramePresentationEvent;
 
 /** Measures the native swap call separately from rendering and the frame limiter. */
-@Mixin(GlSurface.class)
+@Mixin(targets = "com.mojang.blaze3d.opengl.GlDevice")
 abstract class ProfilePresentationMixin {
     @Unique private final FramePresentationEvent spatialRadio$presentation = new FramePresentationEvent();
     @Unique private boolean spatialRadio$recording;
 
-    @Inject(method = "present()V", at = @At("HEAD"))
+    @Inject(method = "presentFrame()V", at = @At("HEAD"))
     private void beginPresentation(CallbackInfo callback) {
         spatialRadio$recording = CodecProfileMod.profileActive() && spatialRadio$presentation.isEnabled();
         if (spatialRadio$recording) spatialRadio$presentation.begin();
     }
 
-    @Inject(method = "present()V", at = @At("RETURN"))
+    @Inject(method = "presentFrame()V", at = @At("RETURN"))
     private void endPresentation(CallbackInfo callback) {
         if (spatialRadio$recording) {
             spatialRadio$presentation.end();

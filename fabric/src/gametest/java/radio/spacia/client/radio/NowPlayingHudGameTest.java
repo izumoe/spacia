@@ -1,5 +1,6 @@
 package radio.spacia.client.radio;
 
+import radio.spacia.GameTestNetwork;
 import java.net.InetSocketAddress;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -46,7 +47,7 @@ public final class NowPlayingHudGameTest implements FabricClientGameTest {
             world.getServer().runCommand("gamemode creative @p");
             world.getServer().runCommand("setblock 0 100 1 minecraft:stone");
             world.getServer().runCommand("tp @p 0.5 101 1.5");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             byte[] opus;
             try (var encoder = new OpusCodec.Encoder(1, 64000)) {
                 short[] tone = new short[960];
@@ -76,23 +77,24 @@ public final class NowPlayingHudGameTest implements FabricClientGameTest {
                 int width = client.font.width(TITLE);
                 check((int)field(text, "x") == (client.getWindow().getGuiScaledWidth() - width) / 2, "Title was not centered");
                 check((int)field(text, "y") == client.getWindow().getGuiScaledHeight() - 45, "Creative title did not use selected item position");
-                client.gui.hud.toggle();
+                boolean hidden = client.options.hideGui;
+                client.options.hideGui = true;
                 try { check(titleText(client) == null, "Hidden HUD still rendered metadata"); }
-                finally { client.gui.hud.toggle(); }
+                finally { client.options.hideGui = hidden; }
             });
             world.getServer().runCommand("setblock 0 102 0 minecraft:white_wool");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> RadioStreamClient.nowPlaying().title().isEmpty(), 40);
             world.getServer().runCommand("setblock 0 102 0 minecraft:air");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> TITLE.equals(RadioStreamClient.nowPlaying().title()), 40);
             world.getServer().runCommand("give @p minecraft:diamond");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(2);
             context.runOnClient(client -> check(titleText(client) == null, "Metadata overwrote selected item name"));
             world.getServer().runCommand("clear @p");
             world.getServer().runCommand("gamemode survival @p");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(2);
             context.runOnClient(client -> {
                 var text = titleText(client);
@@ -112,10 +114,10 @@ public final class NowPlayingHudGameTest implements FabricClientGameTest {
             context.runOnClient(client -> client.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.2));
             context.waitFor(client -> TITLE.equals(RadioStreamClient.nowPlaying().title()), 40);
             world.getServer().runCommand("tp @p 200 101 200");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> RadioStreamClient.nowPlaying().title().isEmpty(), 40);
             world.getServer().runCommand("tp @p 0.5 101 1.5");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> TITLE.equals(RadioStreamClient.nowPlaying().title()), 40);
             context.runOnClient(client -> RadioStreamClient.accept(new StationNowPlaying(station, "")));
             context.waitFor(client -> RadioStreamClient.nowPlaying().title().isEmpty(), 20);
@@ -161,7 +163,7 @@ public final class NowPlayingHudGameTest implements FabricClientGameTest {
     private static List<GuiTextRenderState> hudText(Minecraft client) {
         var state = new GuiRenderState();
         var graphics = new GuiGraphicsExtractor(client, state, 0, 0);
-        client.gui.hud.extractRenderState(graphics, DeltaTracker.ZERO);
+        client.gui.extractRenderState(graphics, DeltaTracker.ZERO);
         var text = new ArrayList<GuiTextRenderState>();
         state.forEachText(text::add);
         return text;

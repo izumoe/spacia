@@ -1,5 +1,6 @@
 package radio.spacia.client.audio;
 
+import radio.spacia.GameTestNetwork;
 import java.nio.ByteBuffer;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -18,7 +19,7 @@ public final class SpeakerAudioGameTest implements FabricClientGameTest {
             world.getServer().runCommand("fill -8 100 -3 8 100 3 minecraft:stone");
             world.getServer().runCommand("gamemode spectator @p");
             world.getServer().runCommand("tp @p 5.5 101 0.5 90 0");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(10);
             try (var timeline = new PcmTimeline(72000); var worker = Executors.newSingleThreadScheduledExecutor()) {
                 short[] tone = new short[1920];
@@ -49,13 +50,13 @@ public final class SpeakerAudioGameTest implements FabricClientGameTest {
                         throw new AssertionError("Native sound sources must consume their distinct stereo channels");
                     context.waitFor(client -> sounds[0].audibility() > 0.1f && Math.abs(sounds[0].audibility() - sounds[1].audibility()) < 0.01f);
                     world.getServer().runCommand("tp @p 1.5 105 0.5 90 0");
-                    world.getConnection().waitForClientboundPackets();
+                    GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                     context.waitFor(client -> sounds[0].audibility() > 0.1f && Math.abs(sounds[0].audibility() / sounds[1].audibility() - 1) < 0.01f);
                     world.getServer().runCommand("tp @p 1.5 97 0.5 90 0");
-                    world.getConnection().waitForClientboundPackets();
+                    GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                     context.waitFor(client -> sounds[1].audibility() > 0 && Math.abs(sounds[0].audibility() / sounds[1].audibility() - 0.15f) < 0.01f);
                     world.getServer().runCommand("tp @p -4.5 101 0.5 -90 0");
-                    world.getConnection().waitForClientboundPackets();
+                    GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                     context.waitFor(client -> sounds[0].audibility() > 0 && Math.abs(sounds[0].audibility() / sounds[1].audibility() - 0.15f) < 0.01f);
                     context.runOnClient(client -> sounds[0].stopPlayback());
                     context.waitFor(client -> sounds[0].isStopped() && client.getSoundManager().isActive(sounds[1]) && !timeline.isClosed());

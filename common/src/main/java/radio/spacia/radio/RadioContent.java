@@ -44,7 +44,7 @@ public final class RadioContent {
     private static RadioBlock speaker(Identifier id, RadioKind kind) {
         var properties = BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK, id))
                 .strength(1.5f).sound(kind == RadioKind.MULTIROOM ? SoundType.METAL : SoundType.WOOD)
-                .noOcclusion().pushReaction(PushReaction.IMMOVEABLE);
+                .noOcclusion().pushReaction(PushReaction.BLOCK);
         return kind == RadioKind.WALL ? new WallSpeakerBlock(properties) : new RadioBlock(properties, kind);
     }
 

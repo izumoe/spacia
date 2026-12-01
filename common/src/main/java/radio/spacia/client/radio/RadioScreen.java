@@ -53,7 +53,7 @@ public final class RadioScreen extends Screen {
     public static void accept(RadioPanel data) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.player == null || !minecraft.level.isLoaded(data.pos())) return;
-        Screen current = minecraft.gui.screen();
+        Screen current = minecraft.screen;
         boolean matching = current instanceof RadioScreen radio && radio.data.radio().equals(data.radio())
                 || current instanceof StationScreen editor && editor.radio.data.radio().equals(data.radio())
                 || current instanceof RadioGroupScreen groups && groups.radio.data.radio().equals(data.radio());
@@ -62,11 +62,11 @@ public final class RadioScreen extends Screen {
         if (current instanceof RadioScreen previous && previous.data.radio().equals(data.radio())) {
             screen.publicTab = previous.publicTab; screen.page = previous.page;
         }
-        minecraft.gui.setScreen(screen);
+        minecraft.setScreen(screen);
     }
 
     public static void error(RadioError packet) {
-        Screen screen = Minecraft.getInstance().gui.screen();
+        Screen screen = Minecraft.getInstance().screen;
         Component message = Component.translatable("spatial_radio.error." + packet.key());
         if (screen instanceof RadioScreen radio && radio.data.radio().equals(packet.radio())) {
             radio.error = radio.font.plainSubstrByWidth(message.getString(), radio.panelWidth);
@@ -118,7 +118,7 @@ public final class RadioScreen extends Screen {
         var groupName = data.groups().stream().filter(group -> group.id().equals(data.group())).findFirst();
         boolean wall = minecraft.level.getBlockState(data.pos()).hasProperty(WallSpeakerBlock.TILT);
         var groupButton = addRenderableWidget(Button.builder(groupName.<Component>map(group -> Component.literal(group.name()))
-                .orElse(Component.translatable("spatial_radio.link_speakers")), button -> minecraft.gui.setScreen(new RadioGroupScreen(this)))
+                .orElse(Component.translatable("spatial_radio.link_speakers")), button -> minecraft.setScreen(new RadioGroupScreen(this)))
                 .bounds(left, top + 71, panelWidth - (wall ? 142 : 82), 20).build());
         groupButton.active = data.editable();
         var channelButton = addRenderableWidget(Button.builder(Component.translatable(switch (data.channel()) {
@@ -185,11 +185,11 @@ public final class RadioScreen extends Screen {
         }
         int third = (panelWidth - 10) / 3, bottom = top + 150 + rows * 22;
         var create = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.new_station"), button ->
-                minecraft.gui.setScreen(new StationScreen(this, null))).bounds(left, bottom, third, 20).build());
+                minecraft.setScreen(new StationScreen(this, null))).bounds(left, bottom, third, 20).build());
         create.active = data.editable();
         var selected = data.stations().stream().filter(row -> row.id().equals(station)).findFirst().orElse(null);
         var edit = addRenderableWidget(Button.builder(Component.translatable("spatial_radio.edit"), button ->
-                minecraft.gui.setScreen(new StationScreen(this, selected))).bounds(left + third + 5, bottom, third, 20).build());
+                minecraft.setScreen(new StationScreen(this, selected))).bounds(left + third + 5, bottom, third, 20).build());
         edit.active = data.editable() && selected != null && selected.mine();
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
                 .bounds(left + (third + 5) * 2, bottom, panelWidth - (third + 5) * 2, 20).build());

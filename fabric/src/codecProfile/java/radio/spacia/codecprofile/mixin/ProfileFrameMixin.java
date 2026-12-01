@@ -14,7 +14,7 @@ abstract class ProfileFrameMixin {
     private void recordFrame(boolean advanceGameTime, CallbackInfo callback) {
         var client = (Minecraft)(Object)this;
         CodecProfileMod.frame(client.level != null && client.player != null && !client.isPaused()
-                && client.gui.screen() == null && client.gui.overlay() == null
+                && client.screen == null && client.getOverlay() == null
                 && client.getFramerateLimitTracker().getThrottleReason() == FramerateThrottleReason.NONE);
     }
 }

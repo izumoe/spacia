@@ -7,7 +7,7 @@
     },
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
-      "conditions": {"recipes": "spatial_radio:speaker_grille"}
+      "conditions": {"recipe": "spatial_radio:speaker_grille"}
     }
   },
   "requirements": [["has_material", "has_the_recipe"]],

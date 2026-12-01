@@ -23,6 +23,7 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
     private final int direction;
     private final int tilt;
     private final CompletableFuture<AudioStream> stream;
+    private final WeighedSoundEvents soundEvent;
     private volatile boolean stopped;
     private float radioVolume = 1;
     private int occlusionTicks;
@@ -50,7 +51,7 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
     }
 
     @Override
-    public WeighedSoundEvents getOrResolve(SoundManager manager) {
+    public WeighedSoundEvents resolve(SoundManager manager) {
         return soundEvent;
     }
 
@@ -70,7 +71,7 @@ public final class PcmSound extends AbstractSoundInstance implements TickableSou
             stopPlayback();
             return;
         }
-        Vec3 listener = minecraft.gameRenderer.mainCamera().position();
+        Vec3 listener = minecraft.gameRenderer.getMainCamera().position();
         double dx = listener.x - position.x, dy = listener.y - position.y, dz = listener.z - position.z;
         volume = DistanceAttenuation.gain(Math.sqrt(dx * dx + dy * dy + dz * dz), ClientRadioSettings.range())
                 * BASE_VOLUME * radioVolume * (ClientRadioSettings.volume() / 100f)

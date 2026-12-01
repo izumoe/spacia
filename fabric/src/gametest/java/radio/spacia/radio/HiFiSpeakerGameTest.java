@@ -1,5 +1,6 @@
 package radio.spacia.radio;
 
+import radio.spacia.GameTestNetwork;
 import java.util.Arrays;
 import java.nio.file.Path;
 import javax.imageio.ImageIO;
@@ -57,7 +58,7 @@ public final class HiFiSpeakerGameTest implements FabricClientGameTest {
                 var recipe = server.getRecipeManager().byKey(key).orElseThrow().value();
                 check(recipe instanceof ShapedRecipe, "Hi-fi recipe is missing");
                 var input = CraftingInput.of(3, 3, Arrays.asList(new ItemStack(Items.AIR), new ItemStack(Items.QUARTZ), new ItemStack(Items.AIR),
-                        new ItemStack(Items.DYE.black()), new ItemStack(RadioContent.FLOORSTANDING_ITEM), new ItemStack(Items.DYE.black()),
+                        new ItemStack(Items.BLACK_DYE), new ItemStack(RadioContent.FLOORSTANDING_ITEM), new ItemStack(Items.BLACK_DYE),
                         new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT)));
                 check(((ShapedRecipe)recipe).matches(input, level), "Premium upgrade ingredients did not match");
                 check(((ShapedRecipe)recipe).assemble(input).is(RadioContent.HIFI_ITEM), "Premium upgrade produced the wrong item");
@@ -80,13 +81,13 @@ public final class HiFiSpeakerGameTest implements FabricClientGameTest {
             world.getServer().runCommand("time set noon");
             world.getServer().runCommand("gamemode spectator @p");
             world.getServer().runCommand("tp @p 1.0 100.15 -2.5 0 6");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> client.player.position().distanceToSqr(new Vec3(1, 100.15, -2.5)) < 0.01
                     && client.level.getBlockEntity(new BlockPos(2, 101, 0)) instanceof RadioBlockEntity radio && radio.grilleColor() == blue
                     && client.level.getBlockState(new BlockPos(2, 101, 0)).getValue(RadioBlock.COVERED)
                     && client.level.getBlockState(new BlockPos(-1, 101, 0)).is(RadioContent.HIFI)
                     && !client.level.getBlockState(new BlockPos(-1, 101, 0)).getValue(RadioBlock.COVERED));
-            world.getConnection().waitForChunksRender();
+            world.getClientLevel().waitForChunksRender();
             for (int frame = 0; frame < 60; frame++) {
                 context.waitTick();
                 Path screenshot = context.takeScreenshot(TestScreenshotOptions.of("hifi-cabinets").disableCounterPrefix().withSize(854, 480));

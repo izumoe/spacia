@@ -7,7 +7,7 @@
     },
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
-      "conditions": {"recipes": "spatial_radio:wall_speaker"}
+      "conditions": {"recipe": "spatial_radio:wall_speaker"}
     }
   },
   "requirements": [["has_material", "has_the_recipe"]],

@@ -3,7 +3,7 @@ package radio.spacia.client.mixin;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.item.ItemStack;
@@ -16,12 +16,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import radio.spacia.integration.client.RadioStreamClient;
 
-@Mixin(Hud.class)
+@Mixin(Gui.class)
 abstract class NowPlayingHudMixin {
     @Shadow @Final private Minecraft minecraft;
     @Shadow private int toolHighlightTimer;
     @Shadow private ItemStack lastToolHighlight;
-    @Shadow private boolean isHidden;
     @Unique private String spatialRadio$title = "";
     @Unique private int spatialRadio$availableWidth = -1;
     @Unique private Component spatialRadio$text = Component.empty();
@@ -30,7 +29,7 @@ abstract class NowPlayingHudMixin {
 
     @Inject(method = "tick()V", at = @At("RETURN"))
     private void spatialRadio$tickNowPlaying(CallbackInfo callback) {
-        RadioStreamClient.tickNowPlaying(isHidden || toolHighlightTimer > 0 && !lastToolHighlight.isEmpty());
+        RadioStreamClient.tickNowPlaying(minecraft.options.hideGui || toolHighlightTimer > 0 && !lastToolHighlight.isEmpty());
     }
 
     @Inject(method = "extractSelectedItemName", at = @At("RETURN"))

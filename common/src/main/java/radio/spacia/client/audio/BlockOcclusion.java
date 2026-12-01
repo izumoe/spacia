@@ -50,8 +50,7 @@ final class BlockOcclusion {
         if (pos.equals(trace.sourceBlock) || pos.equals(trace.listenerBlock)) return null;
         var state = trace.world.getBlockState(pos);
         if (!state.isAir() && state.getCollisionShape(trace.world, pos).clip(trace.source, trace.listener, pos) != null) {
-            if (state.is(BlockTags.WOOL) || state.is(BlockTags.WOOL_CARPETS)
-                    || state.is(BlockTags.WOOL_SLABS) || state.is(BlockTags.WOOL_STAIRS)) return true;
+            if (state.is(BlockTags.WOOL) || state.is(BlockTags.WOOL_CARPETS)) return true;
             trace.obstructed = true;
         }
         return null;

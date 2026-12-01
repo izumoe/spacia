@@ -1,5 +1,6 @@
 package radio.spacia.radio;
 
+import radio.spacia.GameTestNetwork;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
@@ -10,6 +11,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptio
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -63,9 +65,9 @@ public final class SpeakerGrilleGameTest implements FabricClientGameTest {
                 }
                 player(server).setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
             });
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> client.level.getBlockEntity(new BlockPos(0, 101, 0)) instanceof RadioBlockEntity radio && radio.grilleColor() == BLUE);
-            world.getConnection().waitForChunksRender();
+            world.getClientLevel().waitForChunksRender();
             awaitRenderedGrilles(context, "grilles-blue", 0);
             world.getServer().runOnServer(server -> {
                 for (int x : new int[]{-2, 0, 2}) {
@@ -74,9 +76,9 @@ public final class SpeakerGrilleGameTest implements FabricClientGameTest {
                     radio.replaceGrille(player(server).getUUID(), grille(RED, "Red"));
                 }
             });
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> ((RadioBlockEntity)client.level.getBlockEntity(new BlockPos(0, 101, 0))).grilleColor() == RED);
-            world.getConnection().waitForChunksRender();
+            world.getClientLevel().waitForChunksRender();
             awaitRenderedGrilles(context, "grilles-red", 1);
         }
         radio.spacia.GameTestCompletion.passed(getClass());
@@ -92,7 +94,7 @@ public final class SpeakerGrilleGameTest implements FabricClientGameTest {
         for (DyeColor colourName : DyeColor.values()) {
             var blank = new ItemStack(RadioContent.GRILLE_ITEM);
             blank.set(DataComponents.CUSTOM_NAME, Component.literal("Living room"));
-            var colour = new ItemStack(Items.DYE.pick(colourName));
+            var colour = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(colourName.getName() + "_dye")));
             var grid = CraftingInput.of(2, 1, List.of(blank, colour));
             check(dye.matches(grid, server.overworld()), "Vanilla dye does not match grille recipe");
             var result = dye.assemble(grid);
@@ -101,7 +103,7 @@ public final class SpeakerGrilleGameTest implements FabricClientGameTest {
             check("Living room".equals(result.get(DataComponents.CUSTOM_NAME).getString()), "Dyeing lost custom components");
         }
         check(!dye.matches(CraftingInput.of(2, 1, List.of(new ItemStack(RadioContent.GRILLE_ITEM), new ItemStack(Items.STONE))), server.overworld()), "Non-dye matched colouring recipe");
-        var mixed = CraftingInput.of(3, 1, List.of(grille(BLUE, "Mixed"), new ItemStack(Items.DYE.red()), new ItemStack(Items.DYE.white())));
+        var mixed = CraftingInput.of(3, 1, List.of(grille(BLUE, "Mixed"), new ItemStack(Items.RED_DYE), new ItemStack(Items.WHITE_DYE)));
         check(dye.matches(mixed, server.overworld()) && dye.assemble(mixed).get(DataComponents.DYED_COLOR).rgb() != BLUE, "Existing colours cannot be mixed");
     }
 
@@ -176,6 +178,17 @@ public final class SpeakerGrilleGameTest implements FabricClientGameTest {
         check(player.gameMode.useItemOn(player, level, offhand, InteractionHand.OFF_HAND,
                 new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false)).consumesAction()
                 && offhand.isEmpty() && player.getOffhandItem().isEmpty() && radio.grilleColor() == BLUE && radio.canEdit(player.getUUID()), "Offhand grille placement did not claim and cover the radio");
+        var offhandReplacement = grille(RED, "Offhand replacement");
+        player.setItemInHand(InteractionHand.OFF_HAND, offhandReplacement);
+        check(player.gameMode.useItemOn(player, level, offhandReplacement, InteractionHand.OFF_HAND,
+                new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false)).consumesAction()
+                && offhandReplacement.isEmpty() && radio.grilleColor() == RED, "Offhand replacement did not install its grille");
+        var offhandReturned = player.getOffhandItem();
+        check(offhandReturned.is(RadioContent.GRILLE_ITEM) && offhandReturned.getCount() == 1
+                && offhandReturned.get(DataComponents.DYED_COLOR).rgb() == BLUE
+                && "Offhand".equals(offhandReturned.get(DataComponents.CUSTOM_NAME).getString())
+                && player.getMainHandItem().is(Items.DIRT), "Offhand replacement did not return the old grille to the correct held slot");
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         radio.replaceGrille(player.getUUID(), ItemStack.EMPTY);
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
     }

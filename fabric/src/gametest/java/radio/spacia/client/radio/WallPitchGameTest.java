@@ -1,5 +1,6 @@
 package radio.spacia.client.radio;
 
+import radio.spacia.GameTestNetwork;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -45,38 +46,38 @@ public final class WallPitchGameTest implements FabricClientGameTest {
             server.runOnServer(WallPitchGameTest::placementAndShapes);
             server.runCommand("setblock 1 102 0 minecraft:stone");
             server.runCommand("setblock 2 102 0 spatial_radio:wall_speaker[facing=east,rotation=4]");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(5);
             context.getInput().lookAt(POS);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             context.waitForScreen(RadioScreen.class);
-            check(context.computeOnClient(client -> ((RadioScreen)client.gui.screen()).data.tilt()) == 0, "Legacy wall state did not default to level");
+            check(context.computeOnClient(client -> ((RadioScreen)client.screen).data.tilt()) == 0, "Legacy wall state did not default to level");
             for (int tilt = 1; tilt <= 2; tilt++) {
                 context.clickScreenButton("Up");
                 int expected = tilt;
-                context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.tilt() == expected);
+                context.waitFor(client -> client.screen instanceof RadioScreen radio && radio.data.tilt() == expected);
             }
-            check(context.computeOnClient(client -> client.gui.screen().children().stream()
+            check(context.computeOnClient(client -> client.screen.children().stream()
                     .filter(widget -> widget instanceof Button button && button.getMessage().getString().equals("Up"))
                     .allMatch(widget -> !((Button)widget).active)), "Up control exceeded its aiming limit");
             context.takeScreenshot("wall-speaker-up-controls");
             for (int tilt = 1; tilt >= -2; tilt--) {
                 context.clickScreenButton("Down");
                 int expected = tilt;
-                context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.tilt() == expected);
+                context.waitFor(client -> client.screen instanceof RadioScreen radio && radio.data.tilt() == expected);
             }
-            check(context.computeOnClient(client -> client.gui.screen().children().stream()
+            check(context.computeOnClient(client -> client.screen.children().stream()
                     .filter(widget -> widget instanceof Button button && button.getMessage().getString().equals("Down"))
                     .allMatch(widget -> !((Button)widget).active)), "Down control exceeded its aiming limit");
             server.runOnServer(WallPitchGameTest::permissionsAndLocalSettings);
             context.clickScreenButton("Done");
-            context.waitFor(client -> client.gui.screen() == null);
+            context.waitFor(client -> client.screen == null);
             server.runCommand("setblock 1 103 -2 minecraft:stone");
             server.runCommand("setblock 2 103 -2 spatial_radio:wall_speaker[facing=east,rotation=4,tilt=4]");
             server.runCommand("setblock 1 103 2 minecraft:stone");
             server.runCommand("setblock 2 103 2 spatial_radio:wall_speaker[facing=east,rotation=4,tilt=0]");
             server.runCommand("tp @p 6.5 101 3.5 135 0");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitFor(client -> client.player.distanceToSqr(6.5, 101, 3.5) < 0.01
                     && client.level.getBlockState(UP).is(RadioContent.WALL) && client.level.getBlockState(DOWN).is(RadioContent.WALL));
             context.getInput().lookAt(POS.above());
@@ -97,8 +98,8 @@ public final class WallPitchGameTest implements FabricClientGameTest {
         var level = server.overworld();
         var player = server.getPlayerList().getPlayers().getFirst();
         var legacy = NbtUtils.writeBlockState(RadioContent.WALL.defaultBlockState());
-        legacy.getCompound("properties").orElseThrow().remove("tilt");
-        legacy.getCompound("properties").orElseThrow().remove("covered");
+        legacy.getCompound("Properties").orElseThrow().remove("tilt");
+        legacy.getCompound("Properties").orElseThrow().remove("covered");
         check(WallSpeakerBlock.tilt(NbtUtils.readBlockState(server.registryAccess().lookupOrThrow(Registries.BLOCK), legacy)) == 0,
                 "A saved wall speaker without tilt did not remain level");
         var pos = new BlockPos(0, 103, 0);

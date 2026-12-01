@@ -1,5 +1,6 @@
 package radio.spacia.radio;
 
+import com.mojang.serialization.MapCodec;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
@@ -29,7 +30,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraft.util.Prediction;
 import org.jspecify.annotations.Nullable;
 
 public class RadioBlock extends BaseEntityBlock {
@@ -42,6 +42,8 @@ public class RadioBlock extends BaseEntityBlock {
             RadioKind.FLOORSTANDING, rotations(Shapes.or(Block.box(4, 1, 4, 12, 16, 12), Block.box(3, 0, 3, 13, 1, 13))),
             RadioKind.HIFI, rotations(Shapes.or(Block.box(4, 1, 3.25, 12, 16, 12), Block.box(3, 0, 3, 13, 1, 13))));
     private final RadioKind kind;
+    // Registry entries keep their speaker kind and concrete mounting behaviour when decoded.
+    private final MapCodec<RadioBlock> codec = MapCodec.unit(this);
 
     public RadioBlock(BlockBehaviour.Properties properties, RadioKind kind) {
         super(properties);
@@ -51,6 +53,9 @@ public class RadioBlock extends BaseEntityBlock {
     }
 
     public RadioKind kind() { return kind; }
+
+    @Override
+    protected MapCodec<RadioBlock> codec() { return codec; }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -131,7 +136,7 @@ public class RadioBlock extends BaseEntityBlock {
             radio.claim(player.getUUID());
             if (player.isShiftKeyDown() && player.getMainHandItem().isEmpty() && radio.hasGrille()) {
                 if (!radio.canEdit(player.getUUID())) return InteractionResult.FAIL;
-                player.getInventory().placeItemBackInInventory(radio.replaceGrille(player.getUUID(), ItemStack.EMPTY), Prediction.SERVER_ONLY);
+                player.getInventory().placeItemBackInInventory(radio.replaceGrille(player.getUUID(), ItemStack.EMPTY));
                 return InteractionResult.SUCCESS;
             }
             RadioGameplay.open(serverPlayer, radio);

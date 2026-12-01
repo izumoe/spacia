@@ -1,5 +1,6 @@
 package radio.spacia.client.radio;
 
+import radio.spacia.GameTestNetwork;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.UUID;
 import java.util.ArrayList;
@@ -41,7 +42,7 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
             server.runCommand("gamemode creative @p");
             server.runCommand("tp @p 5.5 101 0.5 90 0");
             server.runCommand("setblock 2 101 0 spatial_radio:radio[rotation=4]");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(10);
             context.getInput().lookAt(POS);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
@@ -55,19 +56,17 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
             context.clickScreenButton("Save");
             context.waitForScreen(RadioScreen.class);
             context.clickScreenButton("Late night");
-            server.waitFor(game -> {
-                var radio = (RadioBlockEntity)game.overworld().getBlockEntity(POS);
-                return radio.station() != null && !radio.enabled();
-            });
+            context.waitFor(client -> client.screen instanceof RadioScreen radio
+                    && radio.data.station() != null && !radio.data.enabled());
             station = server.computeOnServer(game -> ((RadioBlockEntity)game.overworld().getBlockEntity(POS)).station());
             context.clickScreenButton("Mono");
-            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.LEFT);
+            context.waitFor(client -> client.screen instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.LEFT);
             context.clickScreenButton("Left");
-            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.RIGHT);
+            context.waitFor(client -> client.screen instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.RIGHT);
             context.clickScreenButton("Right");
-            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.MONO);
+            context.waitFor(client -> client.screen instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.MONO);
             context.clickScreenButton("Mono");
-            context.waitFor(client -> client.gui.screen() instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.LEFT);
+            context.waitFor(client -> client.screen instanceof RadioScreen radio && radio.data.channel() == SpeakerChannel.LEFT);
             server.runOnServer(game -> {
                 var radio = (RadioBlockEntity)game.overworld().getBlockEntity(POS);
                 if (radio.channel() != SpeakerChannel.LEFT) throw new AssertionError("Channel control did not reach the server");
@@ -163,7 +162,7 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
             context.waitTicks(3);
             context.takeScreenshot("radio-station-picker");
             context.clickScreenButton("Done");
-            context.waitFor(client -> client.gui.screen() == null);
+            context.waitFor(client -> client.screen == null);
             context.waitTicks(2);
             context.takeScreenshot("radio-block");
             if ("true".equals(System.getenv("SPATIAL_RADIO_LIVE_SMOKE"))) {
@@ -192,17 +191,17 @@ public final class RadioGameplayGameTest implements FabricClientGameTest {
                 SpeakerPressureCheck.run(context, server, POS.offset(0, 0, 1), station, group);
                 context.waitFor(client -> starts.stream().filter(sound -> !sound.isStopped() && client.getSoundManager().isActive(sound)).count() == 6);
                 var previous = context.computeOnClient(client -> starts.stream().filter(sound -> !sound.isStopped() && client.getSoundManager().isActive(sound)).toList());
-                context.runOnClient(client -> client.gui.setScreen(new PauseScreen(true)));
+                context.runOnClient(client -> client.setScreen(new PauseScreen(true)));
                 context.waitFor(client -> client.isPaused() && SpatialAudio.musicGain() == 1);
                 context.waitTicks(5);
-                context.runOnClient(client -> client.gui.setScreen(null));
+                context.runOnClient(client -> client.setScreen(null));
                 context.waitFor(client -> previous.stream().allMatch(PcmSound::isStopped)
                         && starts.stream().filter(sound -> !sound.isStopped() && client.getSoundManager().isActive(sound)).count() == 6);
                 server.runCommand("fill 3 101 -2 3 105 8 minecraft:white_wool");
-                world.getConnection().waitForClientboundPackets();
+                GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                 context.waitFor(client -> SpatialAudio.musicGain() == 1);
                 server.runCommand("fill 3 101 -2 3 105 8 minecraft:air");
-                world.getConnection().waitForClientboundPackets();
+                GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                 context.waitFor(client -> SpatialAudio.musicGain() < 0.99f);
                 server.runCommand("execute as @a run spatialradio stream https://icecast.radiofrance.fr/fip-midfi.mp3");
                 context.waitFor(client -> starts.stream().filter(sound -> !sound.isStopped() && client.getSoundManager().isActive(sound)).count() == 7, 600);

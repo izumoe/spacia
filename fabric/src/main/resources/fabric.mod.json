@@ -6,6 +6,7 @@
   "license": "EUPL-1.2",
   "description": "Spatial internet radio for Minecraft.",
   "environment": "*",
+  "accessWidener": "spatial_radio.accesswidener",
   "entrypoints": { "main": ["radio.spacia.fabric.SpatialRadioFabric"], "client": ["radio.spacia.fabric.client.SpatialRadioFabricClient"] },
   "mixins": [{"config": "spatial_radio.client.mixins.json", "environment": "client"}],
   "depends": {

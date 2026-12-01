@@ -14,7 +14,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipes": "spatial_radio:multiroom_speaker"
+        "recipe": "spatial_radio:multiroom_speaker"
       }
     }
   },

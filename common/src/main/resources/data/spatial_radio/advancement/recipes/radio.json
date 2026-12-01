@@ -9,7 +9,7 @@
     },
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
-      "conditions": {"recipes": "spatial_radio:radio"}
+      "conditions": {"recipe": "spatial_radio:radio"}
     }
   },
   "requirements": [["has_note_block", "has_the_recipe"]],

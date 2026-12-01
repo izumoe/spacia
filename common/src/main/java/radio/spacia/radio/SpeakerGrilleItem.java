@@ -1,6 +1,5 @@
 package radio.spacia.radio;
 
-import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
@@ -18,8 +17,8 @@ public final class SpeakerGrilleItem extends Item {
         var held = context.getItemInHand();
         var previous = radio.replaceGrille(player.getUUID(), held);
         held.consume(1, player);
-        if (held.isEmpty()) return InteractionResult.SUCCESS.heldItemTransformedTo(previous);
-        player.getInventory().placeItemBackInInventory(previous, Prediction.SERVER_ONLY);
+        if (held.isEmpty()) player.setItemInHand(context.getHand(), previous);
+        else player.getInventory().placeItemBackInInventory(previous);
         return InteractionResult.SUCCESS;
     }
 }

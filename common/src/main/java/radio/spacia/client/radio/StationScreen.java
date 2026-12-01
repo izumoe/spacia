@@ -46,8 +46,8 @@ final class StationScreen extends Screen {
         addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, button -> onClose())
                 .bounds(left + half + 6, top + 174, panelWidth - half - 6, 20).build());
         if (station != null) {
-            addRenderableWidget(Button.builder(Component.translatable("spatial_radio.delete"), button -> minecraft.gui.setScreen(new ConfirmScreen(answer -> {
-                minecraft.gui.setScreen(this);
+            addRenderableWidget(Button.builder(Component.translatable("spatial_radio.delete"), button -> minecraft.setScreen(new ConfirmScreen(answer -> {
+                minecraft.setScreen(this);
                 if (answer) RadioScreen.send(new StationDelete(radio.data.pos(), radio.data.radio(), station.id()));
             }, Component.translatable("spatial_radio.delete_station"), Component.literal(station.name()),
                     Component.translatable("spatial_radio.delete"), CommonComponents.GUI_CANCEL)))
@@ -75,6 +75,6 @@ final class StationScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { minecraft.gui.setScreen(radio); }
+    @Override public void onClose() { minecraft.setScreen(radio); }
     @Override public void tick() { radio.tick(); }
 }

@@ -1,5 +1,6 @@
 package radio.spacia.client.audio;
 
+import radio.spacia.GameTestNetwork;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -16,7 +17,7 @@ public final class RadioOcclusionGameTest implements FabricClientGameTest {
             world.getServer().runCommand("fill -3 100 -3 8 100 3 minecraft:stone");
             world.getServer().runCommand("gamemode creative @p");
             world.getServer().runCommand("tp @p 5.5 101 0.5 90 0");
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(10);
             try (var pcm = new PcmBuffer(72000); var worker = Executors.newSingleThreadScheduledExecutor()) {
                 var producer = new TestTone(pcm);
@@ -40,16 +41,16 @@ public final class RadioOcclusionGameTest implements FabricClientGameTest {
                         throw new AssertionError("Sound Physics bridge did not activate");
                     }
                     world.getServer().runCommand("fill 2 101 -2 2 105 2 minecraft:white_wool");
-                    world.getConnection().waitForClientboundPackets();
+                    GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                     context.waitFor(client -> sound.audibility() == 0);
                     context.waitFor(client -> SpatialAudio.musicGain() == 1);
                     context.takeScreenshot("radio-wool-barrier");
                     world.getServer().runCommand("fill 2 101 -2 2 105 2 minecraft:stone");
-                    world.getConnection().waitForClientboundPackets();
+                    GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                     if (external) context.waitFor(client -> sound.audibility() > clearGain * 0.9f);
                     else context.waitFor(client -> sound.audibility() > clearGain * 0.2f && sound.audibility() < clearGain * 0.4f);
                     world.getServer().runCommand("fill 2 101 -2 2 105 2 minecraft:air");
-                    world.getConnection().waitForClientboundPackets();
+                    GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                     context.waitFor(client -> sound.audibility() > clearGain * 0.9f);
                     context.runOnClient(client -> pcm.close());
                     context.waitFor(client -> sound.isStopped() && !client.getSoundManager().isActive(sound) && SpatialAudio.musicGain() == 1);
@@ -66,10 +67,10 @@ public final class RadioOcclusionGameTest implements FabricClientGameTest {
                     context.waitFor(client -> SpatialAudio.musicGain() < 0.99f, 600);
                     world.getServer().runCommand("tp @p 0.5 101 0.5 -90 0");
                     world.getServer().runCommand("fill 2 101 -2 2 105 2 minecraft:white_wool");
-                    world.getConnection().waitForClientboundPackets();
+                    GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                     context.waitFor(client -> SpatialAudio.musicGain() == 1);
                     world.getServer().runCommand("fill 2 101 -2 2 105 2 minecraft:air");
-                    world.getConnection().waitForClientboundPackets();
+                    GameTestNetwork.waitForClientboundPackets(context, world.getServer());
                     context.waitFor(client -> SpatialAudio.musicGain() < 0.99f);
                 } finally {
                     world.getServer().runCommand("execute as @p run spatialradio streamstop");

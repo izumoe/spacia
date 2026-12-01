@@ -1,5 +1,6 @@
 package radio.spacia.radio;
 
+import radio.spacia.GameTestNetwork;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -39,21 +40,21 @@ public final class RadioRedstoneGameTest implements FabricClientGameTest {
                 persistence(server);
                 permissions(server);
             });
-            world.getConnection().waitForClientboundPackets();
+            GameTestNetwork.waitForClientboundPackets(context, world.getServer());
             context.waitTicks(5);
             context.getInput().lookAt(POS);
             context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
             context.waitForScreen(RadioScreen.class);
-            check(context.computeOnClient(client -> client.gui.screen().children().stream()
+            check(context.computeOnClient(client -> client.screen.children().stream()
                     .anyMatch(widget -> widget instanceof Button button && button.getMessage().getString().equals("Off") && button.active)), "Manual power was disabled before redstone was enabled");
             context.clickScreenButton("Redstone: Off");
-            context.waitFor(client -> client.gui.screen() instanceof RadioScreen && client.gui.screen().children().stream()
+            context.waitFor(client -> client.screen instanceof RadioScreen && client.screen.children().stream()
                     .anyMatch(widget -> widget instanceof Button button && button.getMessage().getString().equals("Redstone: On")));
-            check(context.computeOnClient(client -> client.gui.screen().children().stream()
+            check(context.computeOnClient(client -> client.screen.children().stream()
                     .anyMatch(widget -> widget instanceof Button button && button.getMessage().getString().equals("Off") && !button.active)), "Manual power stayed enabled under redstone control");
             context.takeScreenshot("radio-redstone-controls");
             context.clickScreenButton("Done");
-            context.waitFor(client -> client.gui.screen() == null);
+            context.waitFor(client -> client.screen == null);
         }
         try (var reopened = save.open()) {
             reopened.getServer().runOnServer(server -> {

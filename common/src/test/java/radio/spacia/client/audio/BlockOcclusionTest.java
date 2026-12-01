@@ -35,7 +35,7 @@ class BlockOcclusionTest {
         SharedConstants.tryDetectVersion(); Bootstrap.bootStrap();
         BuiltInRegistries.BLOCK.freeze();
         Map<TagKey<Block>, List<Holder<Block>>> tags = new HashMap<>();
-        for (var tag : List.of(BlockTags.WOOL, BlockTags.WOOL_CARPETS, BlockTags.WOOL_SLABS, BlockTags.WOOL_STAIRS)) {
+        for (var tag : List.of(BlockTags.WOOL, BlockTags.WOOL_CARPETS)) {
             try (var reader = new InputStreamReader(BlockOcclusionTest.class.getResourceAsStream("/data/minecraft/tags/block/" + tag.location().getPath() + ".json"), StandardCharsets.UTF_8)) {
                 var values = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("values");
                 var blocks = new java.util.ArrayList<Holder<Block>>();
@@ -51,7 +51,7 @@ class BlockOcclusionTest {
         var world = new TestBlocks();
         wall(world, 2, Blocks.STONE.defaultBlockState());
         assertEquals(0.35f, BlockOcclusion.sample(world, source(), listener(), false).gain(), 0.00001f);
-        wall(world, 3, Blocks.WOOL.pick(DyeColor.RED).defaultBlockState());
+        wall(world, 3, Blocks.RED_WOOL.defaultBlockState());
         assertEquals(0, BlockOcclusion.sample(world, source(), listener(), false).gain());
         assertEquals(0, BlockOcclusion.sample(world, source(), listener(), true).gain());
     }
@@ -60,7 +60,7 @@ class BlockOcclusionTest {
     void clearPathsAndActualCollisionShapesAllowOpenings() {
         var world = new TestBlocks();
         assertEquals(1, BlockOcclusion.sample(world, source(), listener(), false).gain());
-        wall(world, 2, Blocks.WOOL.pick(DyeColor.WHITE).defaultBlockState());
+        wall(world, 2, Blocks.WHITE_WOOL.defaultBlockState());
         world.blocks.remove(new BlockPos(2, 1, 0));
         assertTrue(BlockOcclusion.sample(world, source(), listener(), false).gain() > 0);
         wall(world, 2, Blocks.OAK_SLAB.defaultBlockState());
@@ -78,12 +78,12 @@ class BlockOcclusionTest {
     void everyWoolColorBlocksSoundAndPartialWoolShapesLeaveGaps() {
         var world = new TestBlocks();
         for (DyeColor color : DyeColor.values()) {
-            wall(world, 2, Blocks.WOOL.pick(color).defaultBlockState());
+            wall(world, 2, BuiltInRegistries.BLOCK.get(Identifier.withDefaultNamespace(color.getName() + "_wool")).orElseThrow().value().defaultBlockState());
             assertEquals(0, BlockOcclusion.sample(world, source(), listener(), false).gain(), color.toString());
         }
-        wall(world, 2, Blocks.WOOL_SLAB.pick(DyeColor.BLUE).defaultBlockState());
-        float gain = BlockOcclusion.sample(world, source(), listener(), false).gain();
-        assertTrue(gain > 0 && gain < 1, "Wool slab gaps should transmit only the unblocked paths");
+        wall(world, 2, Blocks.BLUE_CARPET.defaultBlockState());
+        float gain = BlockOcclusion.sample(world, new Vec3(0.5, 1.03125, 0.5), new Vec3(5.5, 1.03125, 0.5), false).gain();
+        assertTrue(gain > 0 && gain < 1, "Wool carpet gaps should transmit only the unblocked paths");
     }
 
     @Test
@@ -100,7 +100,7 @@ class BlockOcclusionTest {
     void verticalPathsStillDetectWool() {
         var world = new TestBlocks();
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
-            world.blocks.put(new BlockPos(x, 3, z), Blocks.WOOL.pick(DyeColor.BLACK).defaultBlockState());
+            world.blocks.put(new BlockPos(x, 3, z), Blocks.BLACK_WOOL.defaultBlockState());
         }
         assertEquals(0, BlockOcclusion.sample(world, source(), new Vec3(0.5, 6.5, 0.5), false).gain());
     }
