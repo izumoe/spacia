@@ -1,5 +1,11 @@
 # Development changelog
 
+## Minecraft 26.1.2 backport
+
+- Target Fabric and NeoForge on Minecraft 26.1.2 with Java 25; retain the existing radio, speaker and audio features.
+- Adapt block registration, recipes, grilles, screens and sound hooks to the 26.1.2 APIs, with native game coverage.
+- Reuse the game connection's resolved IP for audio so NeoForge's IPv6 preference cannot redirect playback to another address. Verify packaged NeoForge playback with a real client alongside two Fabric listeners.
+
 ## 0.1.0-beta.1 release preparation
 
 - Apply EUPL 1.2 to the project and include the license and source location in both mod jars. Keep dependency licenses separate.

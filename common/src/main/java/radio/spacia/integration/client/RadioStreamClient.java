@@ -134,7 +134,8 @@ public final class RadioStreamClient {
         String host = bootstrap.host();
         if (host.isEmpty()) {
             var remote = minecraft.getConnection().getConnection().getRemoteAddress();
-            host = remote instanceof InetSocketAddress address ? address.getHostString() : "127.0.0.1";
+            host = remote instanceof InetSocketAddress address
+                    ? (address.isUnresolved() ? address.getHostString() : address.getAddress().getHostAddress()) : "127.0.0.1";
         }
         Session session = new Session(bootstrap, host);
         STATIONS.put(bootstrap.station(), session);

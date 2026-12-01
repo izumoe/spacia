@@ -96,7 +96,10 @@ def main():
     parser.add_argument("--stream-url", default="https://icecast.radiofrance.fr/fip-midfi.mp3")
     parser.add_argument("--skip-build", action="store_true", help="Reuse already built packaged jars and launch metadata")
     parser.add_argument("--join-only", action="store_true", help="Check simultaneous joins and reconnects without starting a station")
+    parser.add_argument("--with-neoforge-client", action="store_true", help="Also check real PCM playback in one packaged NeoForge client")
     args = parser.parse_args()
+    if args.with_neoforge_client and args.join_only:
+        parser.error("--with-neoforge-client requires a playback run")
     if not JAVA.is_file():
         parser.error("Set JAVA_HOME to a Java 25 JDK")
     if not args.skip_build:
@@ -148,6 +151,7 @@ def main():
                               cwd=directory, stdin=subprocess.PIPE, stdout=server_log, stderr=subprocess.STDOUT, text=True)
     processes = [("server", server)]
     clients = []
+    neo_client = None
 
     def console(command):
         server.stdin.write(command + "\n")
@@ -168,6 +172,14 @@ def main():
         wait_for("two multiplayer clients", lambda: all(client.read().get("connected") for client in clients), processes, timeout=150)
         first, second = clients
         marker(f"two real Fabric clients connected to packaged {args.loader} server")
+        if args.with_neoforge_client:
+            from neoforge_client import NeoForgeClient
+            neo_client = NeoForgeClient(run, launch, port, JAVA, JVM_OPTIONS)
+            processes.append((neo_client.name, neo_client.process))
+            connected = wait_for("packaged NeoForge client joins", lambda: (value if (value := status(neo_client.directory)).get("connected") else None),
+                                 processes, timeout=150)
+            assert Path(launch["neoforgeMod"]).name in connected["modSource"], "NeoForge client did not load the packaged mod"
+            marker(f"real packaged NeoForge client connected to {args.loader} server")
         wait_for("configured radio range reaches both clients", lambda: all(client.read().get("radioRange") == 24 for client in clients), processes)
         marker("server audio settings synchronize on join")
         if args.loader == "neoforge":
@@ -188,6 +200,9 @@ def main():
         console("gamemode spectator @a")
         console("tp RadioTest1 5.5 101 0.5 90 0")
         console("tp RadioTest2 5.5 101 3.5 90 0")
+        if neo_client is not None:
+            console("tp NeoRadioTest 5.5 101 1.5 90 0")
+            wait_for("arena chunks loaded on NeoForge client", lambda: status(neo_client.directory).get("arenaLoaded"), processes)
         wait_for("arena chunks loaded on both clients", lambda: all(client.read().get("arenaLoaded") for client in clients), processes)
         console("fill -4 100 -4 10 108 10 minecraft:air")
         console("fill -4 100 -4 10 100 10 minecraft:stone")
@@ -214,6 +229,12 @@ def main():
         second.command("close", processes)
         baseline = [client.read().get("nonsilentReads", 0) for client in clients]
         wait_for("two speakers playing nonzero decoded PCM on both clients", lambda: both_audio(2, baseline), processes)
+        if neo_client is not None:
+            wait_for("packaged NeoForge client plays both speakers through native sound channels",
+                     lambda: (value := status(neo_client.directory)).get("activeVoices") == 2
+                     and value.get("nonsilentReads", 0) >= 10 and value.get("musicGain", 1) < 0.99,
+                     processes)
+            marker("packaged NeoForge client plays real decoded PCM on both speakers and ducks game music")
         assert all(client.read()["mediaPort"] == port for client in clients), "Audio did not use the configured Minecraft server port"
         marker(f"Minecraft TCP and radio UDP share port {port}")
         marker("private station audible to both players, hidden from other player's picker; two shared speakers play real PCM")
@@ -279,14 +300,22 @@ def main():
         first.command("configure", processes, station=station, enabled=False, volume=100)
         first.command("close", processes)
         wait_for("shared power off", lambda: all(client.read().get("activeVoices") == 0 and client.read().get("musicGain") == 1 for client in clients), processes)
+        if neo_client is not None:
+            wait_for("shared power releases NeoForge native sound channels",
+                     lambda: (value := status(neo_client.directory)).get("activeVoices") == 0 and value.get("musicGain") == 1, processes)
         first.command("open", processes, pos=[2, 101, 2])
         assert first.read()["panel"]["volume"] == 50, "Linking or shared power overwrote individual volume"
         assert first.read()["panel"]["channel"] == "RIGHT", "Shared power overwrote individual channel"
         assert first.read()["panel"]["tilt"] == 2, "Shared power overwrote wall aiming"
+        neo_baseline = status(neo_client.directory).get("nonsilentReads", 0) if neo_client is not None else 0
         first.command("configure", processes, station=station, enabled=True, volume=50)
         first.command("close", processes)
         baseline = [client.read().get("nonsilentReads", 0) for client in clients]
         wait_for("shared power on", lambda: both_audio(2, baseline), processes)
+        if neo_client is not None:
+            wait_for("shared power restores NeoForge playback",
+                     lambda: (value := status(neo_client.directory)).get("activeVoices") == 2
+                     and value.get("nonsilentReads", 0) >= neo_baseline + 10 and value.get("musicGain", 1) < 0.99, processes)
         assert channels_match("RIGHT"), "Shared power overwrote stereo roles"
         marker("group power controls both speakers and preserves individual volume and channel")
 
@@ -324,9 +353,13 @@ def main():
                  and all(right not in client.read().get("voiceChannels", {}) for client in clients), processes)
         marker("removing wall support releases only the wall speaker on both clients")
         result = {"loader": args.loader, "stream": args.stream_url, "gamePort": port, "clients": [client.read() for client in clients]}
+        if neo_client is not None:
+            result["neoforgeClient"] = status(neo_client.directory)
         (run / "passed.json").write_text(json.dumps(result, indent=2))
         print(f"Dedicated playback test passed: {run / 'passed.json'}", flush=True)
     finally:
+        if neo_client is not None and neo_client.process.poll() is None:
+            neo_client.stop()
         for client in clients:
             if client.process.poll() is None:
                 path = client.directory / "command.tmp"
@@ -343,6 +376,8 @@ def main():
         server_log.close()
         for client in clients:
             client.log.close()
+        if neo_client is not None:
+            neo_client.log.close()
 
 
 if __name__ == "__main__":

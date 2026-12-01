@@ -112,6 +112,8 @@ tasks.register('prepareDedicatedTest') {
         output.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
                 classpath: classpath.collect { it.absolutePath },
                 assets: new File(cache, 'assets').absolutePath,
+                minecraftInfo: new File(cache, "${minecraft_version}/mojang_minecraft_info.json").absolutePath,
+                vanillaClient: new File(cache, "${minecraft_version}/minecraft-client.jar").absolutePath,
                 assetIndex: "${minecraft_version}-${info.assetIndex.id}",
                 minecraftVersion: minecraft_version,
                 neoforgeVersion: neoforge_version,

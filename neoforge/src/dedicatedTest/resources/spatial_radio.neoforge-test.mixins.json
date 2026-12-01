@@ -3,5 +3,6 @@
   "package": "radio.spacia.neoforge.dedicatedtest.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": ["ConfigurationTaskThreadCheckMixin", "PrepareSpawnThreadCheckMixin", "RadioPanelSendProbeMixin"],
+  "client": ["NeoForgePcmReadProbeMixin"],
   "injectors": {"defaultRequire": 1}
 }
